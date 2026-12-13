@@ -1,0 +1,172 @@
+// Octane - the vehicle spawner. Making a vehicle takes the game a moment, so it happens in a script of its own and the menu keeps
+// running meanwhile.
+#include "features.h"
+#include "models.h"
+
+#include <cstring>
+#include <vector>
+
+namespace spawner {
+namespace {
+
+constexpr int kKindCount = int(sizeof kKinds / sizeof *kKinds);
+
+bool g_getIn = true, g_replace = true;
+const Model* g_want = nullptr;  // what the menu asked for; the script below takes it
+const Kind* g_wantKind = nullptr;
+std::vector<Vehicle> g_made;    // oldest first
+
+// Natives that take a model want the game's whole 64-bit key; the SDK's list still cuts it to 32.
+BOOL modelValid(uint64_t key) { return vh::invoke<BOOL>(0xF848F103C6D37271ull, key); }
+void requestModel(uint64_t key) { vh::invoke<void>(0x9DB903CF05D701C5ull, key, FALSE); }
+BOOL modelLoaded(uint64_t key) { return vh::invoke<BOOL>(0x622A2E49ED7C4747ull, key); }
+void releaseModel(uint64_t key) { vh::invoke<void>(0xD742B065B5269106ull, key); }
+
+bool exists(const Vehicle& v) { return v.valid() && ENTITY::DOES_ENTITY_EXIST(v); }
+
+void remove(Vehicle v) {
+    if (exists(v)) ENTITY::DELETE_ENTITY(reinterpret_cast<Any>(&v));  // the native takes the address of the reference
+}
+
+// Every vehicle made here but `keep` and the one you sit in. How many went?
+int removeOthers(const Vehicle& keep) {
+    const Vehicle mine = game::myVehicle();
+    std::vector<Vehicle> stay;
+    int gone = 0;
+    for (const Vehicle& v : g_made) {
+        if (v == keep || v == mine) stay.push_back(v);
+        else if (exists(v)) remove(v), ++gone;
+    }
+    g_made = stay;
+    return gone;
+}
+
+void unlock(const Vehicle& v) {
+    VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 1);
+    vh::invoke<void>(0xE0EF4FFB6A7C23C7ull, v, FALSE);  // the immobilizer: without this you would have to hot-wire it
+}
+
+void make(const Model& m, const Kind& kind) {
+    const uint64_t key = modelKey(m.model);
+    if (!modelValid(key)) {
+        note(format("spawn %s: the game has no model %016llX", m.model, static_cast<unsigned long long>(key)));
+        return say(std::string("The game doesn't have the ") + m.name);
+    }
+    requestModel(key);
+    for (const double until = seconds() + 10; !modelLoaded(key);) {
+        if (seconds() > until) {
+            releaseModel(key);
+            return say(std::string("The ") + m.name + " didn't load");
+        }
+        WAIT(0);
+    }
+    const Ped me = game::me();
+    const Entity from = game::mover();
+    if (!me.valid()) return;
+    // In front of you, or of what you drive, on the ground there. High up or at sea there is none near: then at your own height.
+    const Vector3 here = game::position(from);
+    const float ahead = kind.ahead + (from == me ? 0.f : 5.f), heading = ENTITY::GET_ENTITY_HEADING(from);
+    Vector3 at = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(from, game::vec(0, ahead, 0));
+    at.z = here.z;
+    float ground = 0;
+    if (game::ground(game::vec(at.x, at.y, here.z + 4), &ground) && ground > here.z - 12) at.z = ground + 1;
+
+    Vehicle v;
+    const bool made = spawnVehicle(key, at, heading, &v) && exists(v);
+    releaseModel(key);
+    note(format("spawn %s: %s at %.1f %.1f %.1f, ground %.1f", m.model, made ? "made" : "refused", at.x, at.y, at.z, ground));
+    if (!made) return say(std::string("The game refused the ") + m.name);
+    g_made.push_back(v);
+    unlock(v);
+    const bool seat = std::strcmp(kind.title, "Trailers") != 0;
+    if (g_getIn && seat) {
+        PED::SET_PED_INTO_VEHICLE(me, v, -1);
+        for (int i = 0; i < 30 && game::myVehicle() != v; ++i) WAIT(0);  // the old one may only go once you are out of it
+        VEHICLE::SET_VEHICLE_ENGINE_ON(v, TRUE, TRUE, FALSE);
+    }
+    if (g_replace) removeOthers(v);
+    say(std::string("Spawned ") + m.name);
+}
+
+menu::Page g_pages[kKindCount];
+
+void fillKind(menu::Page& p, const Kind& kind) {
+    for (int i = 0; i < kind.count; ++i) {
+        const Model* m = &kind.models[i];
+        p.button(m->name, "", [m, &kind] {
+            if (g_want) return say("One at a time");
+            g_want = m;
+            g_wantKind = &kind;
+        });
+    }
+}
+
+}  // namespace
+
+// The game's key for a model: the low half of MurmurHash3 (x64, 128 bits, seed 0) of its name.
+uint64_t modelKey(const char* name) {
+    auto turn = [](uint64_t x, int by) { return x << by | x >> (64 - by); };
+    auto mix = [](uint64_t k) {
+        k = (k ^ k >> 33) * 0xFF51AFD7ED558CCDull;
+        k = (k ^ k >> 33) * 0xC4CEB9FE1A85EC53ull;
+        return k ^ k >> 33;
+    };
+    constexpr uint64_t c1 = 0x87C37B91114253D5ull, c2 = 0x4CF5AD432745937Full;
+    const size_t length = std::strlen(name);
+    uint64_t h1 = 0, h2 = 0;
+    size_t at = 0;
+    for (; at + 16 <= length; at += 16) {
+        uint64_t k[2];
+        std::memcpy(k, name + at, 16);
+        h1 ^= turn(k[0] * c1, 31) * c2;
+        h1 = (turn(h1, 27) + h2) * 5 + 0x52DCE729;
+        h2 ^= turn(k[1] * c2, 33) * c1;
+        h2 = (turn(h2, 31) + h1) * 5 + 0x38495AB5;
+    }
+    uint64_t rest[2] = {0, 0};  // an empty half changes nothing
+    std::memcpy(rest, name + at, length - at);
+    h2 ^= turn(rest[1] * c2, 33) * c1;
+    h1 ^= turn(rest[0] * c1, 31) * c2;
+    h1 ^= length;
+    h2 ^= length;
+    h1 += h2;
+    h2 += h1;
+    return mix(h1) + mix(h2);
+}
+
+void start() {
+    config::bind("spawner.get_in", &g_getIn);
+    config::bind("spawner.replace", &g_replace);
+}
+
+void row(menu::Page& page) {
+    static menu::Page s_page;
+    s_page.title = "Spawn Vehicle";
+    s_page.fill = [](menu::Page& p) {
+        p.toggle("Get In", &g_getIn, "You sit in the new vehicle at once, with the engine running.");
+        p.toggle("Replace the Last One", &g_replace, "The vehicles you spawned before are removed when a new one comes.");
+        p.button("Remove Spawned", "Removes every vehicle you spawned but the one you're in.", [] {
+            const int gone = removeOthers(Vehicle{});
+            say(gone ? format("Removed %d", gone) : std::string("Nothing to remove"));
+        });
+        for (int i = 0; i < kKindCount; ++i) {
+            const Kind* kind = &kKinds[i];
+            g_pages[i].title = kind->title;
+            g_pages[i].fill = [kind](menu::Page& q) { fillKind(q, *kind); };
+            p.open(kind->title, &g_pages[i], "").value = [kind] { return format("%d", kind->count); };
+        }
+    };
+    page.open("Spawn Vehicle", &s_page, "Over 300 vehicles, sorted by kind.");
+}
+
+void script() {
+    for (;;) {
+        if (g_want && game::me().valid()) {
+            make(*g_want, *g_wantKind);
+            g_want = nullptr;
+        }
+        WAIT(0);
+    }
+}
+
+}  // namespace spawner

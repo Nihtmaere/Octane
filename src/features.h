@@ -21,6 +21,13 @@ menu::Page* page();
 void tick(double now);
 }  // namespace vehicle
 
+namespace spawner {
+void start();
+void row(menu::Page& page);
+void script();                  // a script of its own, beside the main one
+uint64_t modelKey(const char* name);
+}  // namespace spawner
+
 namespace teleport {
 menu::Page* page();
 void tick(double now);

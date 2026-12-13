@@ -3,7 +3,6 @@
 #include "features.h"
 
 #include <algorithm>
-#include <cstring>
 
 namespace teleport {
 namespace {
@@ -19,14 +18,6 @@ bool g_haveBack = false;
 Vector3 g_back;                 // where the last trip started
 
 void place(const Entity& e, const Vector3& at) { ENTITY::SET_ENTITY_COORDS_NO_OFFSET(e, at, FALSE, FALSE, FALSE, -1.f); }
-
-bool ground(const Vector3& under, float* z) {
-    uint64_t height[2] = {0, 0};  // whole cells: the game may write more than the float
-    Vector3 normal;
-    if (!MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(under, reinterpret_cast<Any>(height), reinterpret_cast<Any>(&normal))) return false;
-    std::memcpy(z, height, sizeof *z);
-    return true;
-}
 
 void go(const Vector3& to) {
     if (g_going) return say("Already on the way");
@@ -78,7 +69,7 @@ void tick(double now) {
     place(g_body, hold);
     STREAMING::REQUEST_COLLISION_AT_COORD(hold);
     float z = 0;
-    if (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(g_body) && ground(game::vec(hold.x, hold.y, hold.z + 200.f), &z)) {
+    if (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(g_body) && game::ground(game::vec(hold.x, hold.y, hold.z + 200.f), &z)) {
         g_back = g_from;
         g_haveBack = true;
         return arrive(game::vec(g_to.x, g_to.y, z + 1.2f), "Teleported");

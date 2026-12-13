@@ -6,7 +6,7 @@ scratch and still in development.
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
 - **Player:** god mode, heal, stamina, no ragdoll, infinite ammo, everyone ignores you, never wanted, noclip (Page Up)
-- **Vehicle:** repair, flip upright, unbreakable
+- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable
 - **Teleport:** to your waypoint, and back
 - **Story:** lock Jason's and Lucia's criminal profile and their relationship
 

@@ -60,4 +60,5 @@ Vehicle myVehicle();            // none when on foot
 Entity mover();                 // the vehicle you're in, else you
 Vector3 vec(float x, float y, float z);
 Vector3 position(const Entity& e);
+bool ground(const Vector3& under, float* z);  // the first ground below that point, if it is loaded
 }  // namespace game

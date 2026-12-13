@@ -2,6 +2,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 uint32_t joaat(const char* text) {
     uint32_t h = 0;
@@ -99,6 +100,14 @@ Vector3 vec(float x, float y, float z) {
     v.z = z;
     return v;
 }
+bool ground(const Vector3& under, float* z) {
+    uint64_t height[2] = {0, 0};  // whole cells: the game may write more than the float
+    Vector3 normal;
+    if (!MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(under, reinterpret_cast<Any>(height), reinterpret_cast<Any>(&normal))) return false;
+    std::memcpy(z, height, sizeof *z);
+    return true;
+}
+
 Vector3 position(const Entity& e) { return ENTITY::GET_ENTITY_COORDS(e, FALSE); }
 
 }  // namespace game

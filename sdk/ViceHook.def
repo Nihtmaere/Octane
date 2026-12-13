@@ -21,3 +21,4 @@ EXPORTS
     getHookVersion
     logLine
     getGameBase
+    spawnVehicle

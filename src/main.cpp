@@ -10,7 +10,7 @@ menu::Page g_home, g_settings;
 
 void fillHome(menu::Page& p) {
     p.open("Player", player::page(), "Health, police, ammo and flying.");
-    p.open("Vehicle", vehicle::page(), "Repair and protect the vehicle you're in.");
+    p.open("Vehicle", vehicle::page(), "Spawn one, or repair and protect the one you're in.");
     p.open("Teleport", teleport::page(), "To your waypoint, and back.");
     p.open("Story", story::page(), "Keep the criminal profiles and the relationship as they are.");
     p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
@@ -45,6 +45,7 @@ void script() {
     player::start();
     noclip::start();
     vehicle::start();
+    spawner::start();
     story::start();
     config::load();
     bool greeted = false;
@@ -72,6 +73,7 @@ void script() {
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         scriptRegister(module, script);
+        scriptRegister(module, spawner::script);
         keyboardHandlerRegister(onKey);
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);

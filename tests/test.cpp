@@ -1,6 +1,7 @@
 // The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
 // the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
 #include "../src/common.h"
+#include "../src/features.h"
 #include "../src/guard.h"
 #include "../src/pad.h"
 
@@ -29,21 +30,21 @@ using Cells = std::vector<uint64_t>;
 std::map<uint64_t, std::function<void(const Cells&, uint64_t*)>> g_natives;
 uint64_t g_id = 0, g_result[16];
 Cells g_args;
-void (*g_script)() = nullptr;
+std::vector<void (*)()> g_scripts;
 KeyboardHandler g_keys = nullptr;
 void* g_host = nullptr;
-void* g_fiber = nullptr;
+std::vector<void*> g_fibers;
 std::vector<std::string> g_drawn, g_said;
 std::vector<std::string> g_strokes;  // this frame's drawing calls, for tools/picture.py
 
-void CALLBACK fiberMain(void*) { g_script(); }
+void CALLBACK fiberMain(void* script) { reinterpret_cast<void (*)()>(script)(); }
 
 void frames(int n) {
     for (int i = 0; i < n; ++i) {
         g_drawn.clear();
         g_strokes.clear();
         g_testClock += 1.0 / 60;
-        SwitchToFiber(g_fiber);
+        for (void* f : g_fibers) SwitchToFiber(f);
     }
 }
 void tap(DWORD key) {
@@ -78,6 +79,9 @@ bool g_padOn = false;
 Vector3 g_look, g_eye, g_camAt, g_camTo;
 bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
+std::vector<uint64_t> g_spawned;  // model keys
+int g_removed = 0;
+Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_maxStars = 5;
 Vector3 g_pos;
@@ -88,9 +92,13 @@ float g_bondNow = 40;
 void world() {
     auto& n = g_natives;
     n[0x6471F11FF69D8A77ull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
-    n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? kCar : Entity{}); };
+    n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
+    n[0xF848F103C6D37271ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] != spawner::modelKey("thrax"); };
+    n[0x622A2E49ED7C4747ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
+    n[0x61E3F9C208A4F29Dull] = [](const Cells& a, uint64_t*) { g_ride = arg<Entity>(a, 2); g_inCar = true; };
+    n[0x42E65B68B32C7387ull] = [](const Cells& a, uint64_t*) { g_removed += reinterpret_cast<Entity*>(a[0])->valid(); };
     n[0xBC4DDF7E6F240053ull] = [](const Cells&, uint64_t* r) { give(r, g_health[0]); };
     n[0x81CC3E91BDEEC47Aull] = [](const Cells&, uint64_t* r) { give(r, g_health[1]); };
     n[0x92AF6741E1A564CAull] = [](const Cells&, uint64_t* r) { give(r, g_health[2]); };
@@ -200,7 +208,7 @@ bool pad::testState(VhPad* out) {
 }
 
 extern "C" {
-void scriptRegister(HMODULE, void (*main)()) { g_script = main; }
+void scriptRegister(HMODULE, void (*main)()) { g_scripts.push_back(main); }
 void scriptUnregister(HMODULE) {}
 void scriptWait(DWORD) { SwitchToFiber(g_host); }
 void nativeInit(uint64_t id) { g_id = id; g_args.clear(); std::memset(g_result, 0, sizeof g_result); }
@@ -218,6 +226,12 @@ void drawRect(float x, float y, float w, float h, uint32_t c) { g_strokes.push_b
 void drawText(const char* text, float x, float y, float size, uint32_t c, int align) {
     g_drawn.push_back(text);
     g_strokes.push_back(format("T\t%f\t%f\t%f\t%08X\t%d\t%s", x, y, size, c, align, text));
+}
+BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
+    for (int i = 0; i < 5; ++i) scriptWait(0);  // it takes a few frames
+    g_spawned.push_back(key);
+    *out = Vehicle{0x100 + g_spawned.size(), 0x44};
+    return TRUE;
 }
 int createTexture(const char*) { return 1; }
 void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
@@ -257,7 +271,7 @@ int main(int argc, char** argv) {
     gameImage();
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
     g_host = ConvertThreadToFiber(nullptr);
-    g_fiber = CreateFiber(1 << 20, fiberMain, nullptr);
+    for (auto s : g_scripts) g_fibers.push_back(CreateFiber(1 << 20, fiberMain, reinterpret_cast<void*>(s)));
     frames(5);
     check(said("Octane is ready: F12 or R1 / RB + D-pad Left"), "it says that it runs and how the menu opens");
     check(g_drawn.empty(), "nothing is drawn while the menu is closed");
@@ -290,8 +304,31 @@ int main(int argc, char** argv) {
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK);
 
+    check(spawner::modelKey("banshee") == 0x4892BE1F9E76DE37ull && spawner::modelKey("player_story000_00") == 0x6B13B6B43F959856ull &&
+          spawner::modelKey("a_f_m_aa_corporate_formal_mixed_high_00") == 0x05FE32FB3876D61Dull, "the game's model keys");
     tap(VK_DOWN); tap(VK_RETURN);
     tap(VK_RETURN);
+    check(drawn("Get In") && drawn("Super"), "the spawner");
+    if (pictures) picture("spawner");
+    tap(VK_DOWN); tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("Emerus") && drawn("Zorrusso"), "its first kind");
+    tap(VK_RETURN); tap(VK_RETURN);
+    check(said("One at a time") && drawn("Emerus"), "the menu goes on while one is being made");
+    frames(20);
+    check(g_spawned == std::vector<uint64_t>{spawner::modelKey("emerus")} && g_inCar && said("Spawned Emerus"), "you sit in an Emerus");
+    tap(VK_DOWN); tap(VK_RETURN); frames(20);
+    check(g_spawned.size() == 2 && g_removed == 1, "the next one replaces it");
+    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(20);
+    check(g_spawned.size() == 2 && said("The game doesn't have the Thrax"), "a model the game lacks is only said");
+    tap(VK_BACK);
+    tap(VK_UP); tap(VK_RETURN);
+    check(g_removed == 1 && said("Nothing to remove"), "the one you're in stays");
+    g_inCar = false;
+    tap(VK_RETURN);
+    check(g_removed == 2, "Remove Spawned");
+    tap(VK_BACK);
+    g_ride = kCar;
+    tap(VK_DOWN); tap(VK_RETURN);
     check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");
     g_inCar = true;
     tap(VK_RETURN);
