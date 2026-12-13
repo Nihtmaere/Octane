@@ -62,7 +62,11 @@ std::wstring folder() {
 namespace {
 template <typename Fn>
 Fn find(const char* name) {
+#ifdef OCTANE_TEST
+    const HMODULE dll = GetModuleHandleW(nullptr);  // the test program stands in for it
+#else
     const HMODULE dll = GetModuleHandleW(L"ViceHook.dll");
+#endif
     return dll ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(dll, name))) : nullptr;
 }
 }  // namespace
@@ -78,12 +82,38 @@ namespace { bool g_keyDown[256]; }
 bool keyDown(int key) { return key > 0 && key < 256 && g_keyDown[key]; }
 void setKeyDown(int key, bool down) { if (key > 0 && key < 256) g_keyDown[key] = down; }
 
+static auto giver() {
+    static const auto fn = find<decltype(&::giveWeapon)>("giveWeapon");
+    return fn;
+}
+bool canGiveWeapons() { return giver() != nullptr; }
+bool giveWeapon(const Ped& ped, uint32_t key) { return giver() && giver()(ped, key); }
+
 bool pad(VhPad* out) {
     static const auto fn = find<decltype(&getPadState)>("getPadState");
     return fn && fn(out);
 }
 
 }  // namespace hook
+
+namespace later {
+namespace { std::function<void()> g_job; }
+
+void run(std::function<void()> job) {
+    if (g_job) return say("One at a time");
+    g_job = std::move(job);
+}
+
+void script() {
+    for (;;) {
+        if (g_job && game::me().valid()) {
+            g_job();
+            g_job = nullptr;
+        }
+        WAIT(0);
+    }
+}
+}  // namespace later
 
 namespace game {
 

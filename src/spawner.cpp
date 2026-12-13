@@ -1,5 +1,4 @@
-// Octane - the vehicle spawner. Making a vehicle takes the game a moment, so it happens in a script of its own and the menu keeps
-// running meanwhile.
+// Octane - the vehicle spawner.
 #include "features.h"
 #include "models.h"
 
@@ -12,8 +11,6 @@ namespace {
 constexpr int kKindCount = int(sizeof kKinds / sizeof *kKinds);
 
 bool g_getIn = true, g_replace = true;
-const Model* g_want = nullptr;  // what the menu asked for; the script below takes it
-const Kind* g_wantKind = nullptr;
 std::vector<Vehicle> g_made;    // oldest first
 
 // Natives that take a model want the game's whole 64-bit key; the SDK's list still cuts it to 32.
@@ -93,11 +90,7 @@ menu::Page g_pages[kKindCount];
 void fillKind(menu::Page& p, const Kind& kind) {
     for (int i = 0; i < kind.count; ++i) {
         const Model* m = &kind.models[i];
-        p.button(m->name, "", [m, &kind] {
-            if (g_want) return say("One at a time");
-            g_want = m;
-            g_wantKind = &kind;
-        });
+        p.button(m->name, "", [m, &kind] { later::run([m, &kind] { make(*m, kind); }); });
     }
 }
 
@@ -157,16 +150,6 @@ void row(menu::Page& page) {
         }
     };
     page.open("Spawn Vehicle", &s_page, "Over 300 vehicles, sorted by kind.");
-}
-
-void script() {
-    for (;;) {
-        if (g_want && game::me().valid()) {
-            make(*g_want, *g_wantKind);
-            g_want = nullptr;
-        }
-        WAIT(0);
-    }
 }
 
 }  // namespace spawner

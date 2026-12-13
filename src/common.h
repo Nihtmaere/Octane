@@ -3,6 +3,7 @@
 #include "natives.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 uint32_t joaat(const char* text);                  // the game's hash of a name
@@ -42,8 +43,16 @@ std::wstring folder();          // where ViceHook.dll is, with the closing backs
 bool blockKey(int key);         // keeps one key from the game this frame (ViceHook 0.7.0)
 bool keyDown(int key);          // is a key held? Also true for keys that are being kept from the game
 void setKeyDown(int key, bool down);  // the key handler tells
+bool canGiveWeapons();          // ViceHook 0.6.0
+bool giveWeapon(const Ped& ped, uint32_t key);  // waits a few frames: only in a later:: job
 bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one
 }  // namespace hook
+
+// Work that has to wait for the game, such as making a vehicle: done in a script of its own, so the menu keeps running.
+namespace later {
+void run(std::function<void()> job);  // one at a time: a second one is refused with a message
+void script();
+}  // namespace later
 
 // Octane\settings.ini: variables are bound to a name once, filled by load(), and written back whenever one changed.
 namespace config {

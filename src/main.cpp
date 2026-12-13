@@ -9,7 +9,8 @@ namespace {
 menu::Page g_home, g_settings;
 
 void fillHome(menu::Page& p) {
-    p.open("Player", player::page(), "Health, police, ammo and flying.");
+    p.open("Player", player::page(), "Health, police and flying.");
+    p.open("Weapons", weapons::page(), "Every weapon in the game, and ammo.");
     p.open("Vehicle", vehicle::page(), "Spawn one, or repair and protect the one you're in.");
     p.open("Teleport", teleport::page(), "To your waypoint, and back.");
     p.open("Story", story::page(), "Keep the criminal profiles and the relationship as they are.");
@@ -73,7 +74,7 @@ void script() {
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         scriptRegister(module, script);
-        scriptRegister(module, spawner::script);
+        scriptRegister(module, later::script);
         keyboardHandlerRegister(onKey);
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);

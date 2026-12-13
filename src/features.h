@@ -5,8 +5,13 @@
 namespace player {
 void start();
 menu::Page* page();
+void ammoRow(menu::Page& page);  // Infinite Ammo, shown with the weapons
 void tick(double now);
 }  // namespace player
+
+namespace weapons {
+menu::Page* page();
+}  // namespace weapons
 
 namespace noclip {
 void start();                   // also frees a player left floating by a plugin reload
@@ -24,7 +29,6 @@ void tick(double now);
 namespace spawner {
 void start();
 void row(menu::Page& page);
-void script();                  // a script of its own, beside the main one
 uint64_t modelKey(const char* name);
 }  // namespace spawner
 

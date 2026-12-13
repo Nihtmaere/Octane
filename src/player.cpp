@@ -67,13 +67,16 @@ menu::Page* page() {
         p.button("Heal", "Full health.", heal);
         p.toggle("Infinite Stamina", &g_stamina.on, "Sprint and swim without getting tired.");
         p.toggle("No Ragdoll", &g_noRagdoll.on, "Hits and falls don't knock you over.");
-        p.toggle("Infinite Ammo", &g_ammo.on, "Your weapons never run dry and never need a reload.");
         p.toggle("Everyone Ignores You", &g_ignored.on, "People, gangs and the police leave you alone.");
         p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars.");
         p.button("Clear Wanted Level", "Ends the chase you're in.", clearWanted);
         noclip::row(p);
     };
     return &s_page;
+}
+
+void ammoRow(menu::Page& page) {
+    page.toggle("Infinite Ammo", &g_ammo.on, "Your weapons never run dry and never need a reload.");
 }
 
 void tick(double now) {

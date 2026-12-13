@@ -79,6 +79,8 @@ bool g_padOn = false;
 Vector3 g_look, g_eye, g_camAt, g_camTo;
 bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
+std::vector<uint32_t> g_carried;  // handguns, at most two
+uint32_t g_hand = 0;
 std::vector<uint64_t> g_spawned;  // model keys
 int g_removed = 0;
 Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
@@ -95,6 +97,9 @@ void world() {
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
+    n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
+    n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if (a[2] == 2 && !g_carried.empty()) g_carried.erase(g_carried.begin()); };
+    n[0xAB6883F352096D4Dull] = [](const Cells& a, uint64_t*) { g_hand = uint32_t(a[2]); };
     n[0xF848F103C6D37271ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] != spawner::modelKey("thrax"); };
     n[0x622A2E49ED7C4747ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x61E3F9C208A4F29Dull] = [](const Cells& a, uint64_t*) { g_ride = arg<Entity>(a, 2); g_inCar = true; };
@@ -233,6 +238,12 @@ BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
     *out = Vehicle{0x100 + g_spawned.size(), 0x44};
     return TRUE;
 }
+BOOL giveWeapon(Ped, uint32_t key) {
+    scriptWait(0);
+    if (key == 0x5875B5DC) return FALSE;  // the Klose K17: not to be had here
+    if (g_carried.size() < 2) g_carried.push_back(key);
+    return TRUE;
+}
 int createTexture(const char*) { return 1; }
 void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
 void showNotification(const char* text) { g_said.push_back(text); }
@@ -284,7 +295,7 @@ int main(int argc, char** argv) {
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
     tap(VK_BACK);
-    tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_UP);
+    for (int i = 0; i < 5; ++i) tap(VK_UP);
 
     tap(VK_RETURN);
     check(drawn("God Mode") && drawn("Never Wanted"), "Enter opens Player");
@@ -297,11 +308,29 @@ int main(int argc, char** argv) {
     check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
     tap(VK_RETURN); frames(2);
     check(!g_godMe, "God Mode off again");
-    for (int i = 0; i < 6; ++i) tap(VK_DOWN);
+    for (int i = 0; i < 5; ++i) tap(VK_DOWN);
     tap(VK_RETURN); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
+    tap(VK_BACK);
+
+    tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
+    if (pictures) picture("weapons");
+    for (int i = 0; i < 3; ++i) tap(VK_DOWN);
+    tap(VK_RETURN);
+    for (int i = 0; i < 3; ++i) { tap(VK_RETURN); frames(120); tap(VK_DOWN); }
+    check(g_carried.size() == 2 && said("You got the Duke 1922 Pistol") && said("You got the Girardi ES9 Pistol"),
+          "three pistols: the third takes the place of one");
+    check(g_hand == 0x362C337E, "and is in your hands");
+    tap(VK_UP); tap(VK_RETURN); frames(60);
+    check(said("You already carry the Girardi ES9 Pistol") && g_carried.size() == 2, "not given twice");
+    const auto kept = g_carried.size();
+    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(120);
+    check(said("The game refused the Klose K17 Pistol") && g_carried.size() == kept, "a refused one costs you nothing");
+    tap(VK_BACK); tap(VK_UP); tap(VK_RETURN); frames(130);
+    check(g_carried.empty(), "Remove Carried");
     tap(VK_BACK);
 
     check(spawner::modelKey("banshee") == 0x4892BE1F9E76DE37ull && spawner::modelKey("player_story000_00") == 0x6B13B6B43F959856ull &&
