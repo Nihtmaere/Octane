@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "guard.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,7 @@ bool g_shoulder = false;     // the pad's RB is held
 int g_heldKey = 0;           // the arrow being held, for repeats
 Nav g_heldNav = Nav::Up;
 double g_heldNext = 0;
+double g_quietUntil = 0;     // just closed: the press that did it is still down
 std::string g_askWhat;
 std::function<void(int)> g_askDone;
 
@@ -73,6 +75,7 @@ void setOpen(bool open) {
     s_noted = s_noted || open;
     g_open = open;
     g_heldKey = 0;
+    if (!open) g_quietUntil = seconds() + 0.25;
     if (!open) return;
     if (g_path.empty()) g_path.push_back(g_first);
     show(*g_path.back());
@@ -118,6 +121,8 @@ bool isPad(DWORD code) { return code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT
 
 void keepKeysFromGame() {
     blockGameInput(VH_BLOCK_PAD_NAV);
+    // Walking and looking around stay possible, and so does driving: in a vehicle R2 and L2 are the gas and the brake.
+    guard::hold(guard::kButtons | (game::myVehicle().valid() ? 0u : uint32_t(guard::kTriggers)));
     bool single = true;
     for (int k : {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_NUMPAD0, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD5,
                   VK_NUMPAD6, VK_NUMPAD8})
@@ -294,8 +299,6 @@ void key(DWORD code, bool down, bool repeat) {
 }
 
 void frame(double now) {
-    // A key let go while another window was in front never says so: the keyboard is asked directly.
-    if (g_heldKey && !isPad(DWORD(g_heldKey)) && !(GetAsyncKeyState(g_heldKey) & 0x8000)) g_heldKey = 0;
     if (g_heldKey && now >= g_heldNext) {
         g_queue.push_back(g_heldNav);
         g_heldNext = now + 0.07;
@@ -305,7 +308,10 @@ void frame(double now) {
         g_queue.pop_front();
         act(nav);
     }
-    if (!g_open) return;
+    if (!g_open) {
+        if (now < g_quietUntil) keepKeysFromGame();
+        return;
+    }
     if (g_refill) show(*g_path.back());
     g_refill = false;
     keepKeysFromGame();

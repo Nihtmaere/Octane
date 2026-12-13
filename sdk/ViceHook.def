@@ -20,3 +20,4 @@ EXPORTS
     getGameVersion
     getHookVersion
     logLine
+    getGameBase

@@ -36,7 +36,16 @@ void say(const std::string& text) {
 double g_testClock = 100.0;  // the tests move time themselves
 double seconds() { return g_testClock; }
 #else
-double seconds() { return double(GetTickCount64()) / 1000.0; }
+double seconds() {  // GetTickCount64 only moves every 16 ms: too coarse for anything that flies
+    static const double s_rate = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return double(f.QuadPart);
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return double(t.QuadPart) / s_rate;
+}
 #endif
 
 namespace hook {
@@ -63,6 +72,10 @@ bool blockKey(int key) {
     fn(key);
     return true;
 }
+
+namespace { bool g_keyDown[256]; }
+bool keyDown(int key) { return key > 0 && key < 256 && g_keyDown[key]; }
+void setKeyDown(int key, bool down) { if (key > 0 && key < 256) g_keyDown[key] = down; }
 
 bool pad(VhPad* out) {
     static const auto fn = find<decltype(&getPadState)>("getPadState");

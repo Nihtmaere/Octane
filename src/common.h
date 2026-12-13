@@ -40,6 +40,8 @@ struct Timer {
 namespace hook {
 std::wstring folder();          // where ViceHook.dll is, with the closing backslash (plugins run from a temporary copy)
 bool blockKey(int key);         // keeps one key from the game this frame (ViceHook 0.7.0)
+bool keyDown(int key);          // is a key held? Also true for keys that are being kept from the game
+void setKeyDown(int key, bool down);  // the key handler tells
 bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one
 }  // namespace hook
 

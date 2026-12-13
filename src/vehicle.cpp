@@ -6,6 +6,22 @@ namespace {
 
 Switch g_unbreakable;
 Vehicle g_protected;            // the vehicle Unbreakable is on
+int g_proofs = 0;               // what the game itself had made it proof against
+
+struct Health {
+    float engine = 0, body = 0, tank = 0;
+    bool below(const Health& h) const { return engine < h.engine - 1 || body < h.body - 1 || tank < h.tank - 1; }
+};
+Health g_best;                  // what it is kept at
+bool g_lost = false;            // it broke all the same: said once in the log
+
+Health healthOf(const Vehicle& v) {
+    Health h;
+    h.engine = VEHICLE::GET_VEHICLE_ENGINE_HEALTH(v);
+    h.body = VEHICLE::GET_VEHICLE_BODY_HEALTH(v);
+    h.tank = VEHICLE::GET_VEHICLE_PETROL_TANK_HEALTH(v);
+    return h;
+}
 
 Vehicle mine() {
     const Vehicle v = game::myVehicle();
@@ -17,6 +33,7 @@ void repair() {
     const Vehicle v = mine();
     if (!v.valid()) return;
     VEHICLE::SET_VEHICLE_FIXED(v);
+    if (v == g_protected) g_best = healthOf(v);
     VEHICLE::SET_VEHICLE_DIRT_LEVEL(v, 0.f);
     say("Repaired");
 }
@@ -30,9 +47,44 @@ void flip() {
     ENTITY::SET_ENTITY_ROTATION(v, game::vec(0, 0, ENTITY::GET_ENTITY_ROTATION(v, 2).z), 2, TRUE);
 }
 
+// No single switch of the game's covers everything, so all of them are used.
 void protect(const Vehicle& v, bool on) {
     ENTITY::SET_ENTITY_INVINCIBLE(v, on);
+    ENTITY::SET_ENTITY_CAN_BE_DAMAGED(v, !on);
+    ENTITY::SET_ENTITY_PROOFS(v, on ? g_proofs | 0xFF : g_proofs, FALSE);  // bullets, fire, explosions, crashes and the rest
     VEHICLE::SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED(v, !on);
+    VEHICLE::SET_VEHICLE_STRONG(v, on);
+    VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, !on);
+    VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK(v, !on);
+    VEHICLE::SET_VEHICLE_EXPLODES_ON_HIGH_EXPLOSION_DAMAGE(v, !on);
+    VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE(v, on);
+}
+
+void state(const char* what, const Vehicle& v, const Health& h) {
+    note(format("unbreakable: %s, engine %.0f body %.0f tank %.0f, proofs %X, can be damaged %d", what, h.engine, h.body, h.tank,
+                unsigned(ENTITY::GET_ENTITY_PROOFS(v)), ENTITY::GET_ENTITY_CAN_BE_DAMAGED(v) ? 1 : 0));
+}
+
+// Damage that got through is undone at once, before it adds up to a fire.
+void undoDamage(const Vehicle& v, double now) {
+    static double s_fixed = -10, s_noted = -100;
+    const Health h = healthOf(v);
+    if (!g_lost && ENTITY::IS_ENTITY_DEAD(v)) {
+        g_lost = true;
+        state("broke all the same", v, h);
+    }
+    if (g_lost || !h.below(g_best)) return;
+    if (now - s_noted > 30) {
+        s_noted = now;
+        state("damage undone", v, h);
+    }
+    if (now - s_fixed > 0.5) {  // dents and lost parts
+        s_fixed = now;
+        VEHICLE::SET_VEHICLE_FIXED(v);
+    }
+    VEHICLE::SET_VEHICLE_ENGINE_HEALTH(v, g_best.engine);
+    VEHICLE::SET_VEHICLE_BODY_HEALTH(v, g_best.body);
+    VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH(v, g_best.tank);
 }
 
 }  // namespace
@@ -45,19 +97,34 @@ menu::Page* page() {
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
-        p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage and no dents.");
+        p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
     };
     return &s_page;
 }
 
+// The vehicle you drove last stays protected when you get out, until you get in another one.
 void tick(double now) {
     static Timer timer{0.5};
-    const bool changed = g_unbreakable.step() != Change::None;
-    if (!timer.due(now) && !changed) return;
-    const Vehicle v = g_unbreakable.on ? game::myVehicle() : Vehicle{};
-    if (g_protected.valid() && g_protected != v && ENTITY::DOES_ENTITY_EXIST(g_protected)) protect(g_protected, false);
-    g_protected = v;
-    if (v.valid()) protect(v, true);
+    g_unbreakable.step();
+    Vehicle v = g_unbreakable.on ? game::myVehicle() : Vehicle{};
+    if (g_unbreakable.on && !v.valid()) v = g_protected;
+    if (v != g_protected) {
+        if (g_protected.valid() && ENTITY::DOES_ENTITY_EXIST(g_protected)) protect(g_protected, false);
+        g_protected = v;
+        if (!v.valid()) return;
+        g_proofs = int(ENTITY::GET_ENTITY_PROOFS(v));
+        g_best = healthOf(v);
+        g_lost = false;
+        protect(v, true);
+        state("on", v, g_best);
+    }
+    if (!v.valid()) return;
+    if (!ENTITY::DOES_ENTITY_EXIST(v)) {
+        g_protected = Vehicle{};
+        return;
+    }
+    if (timer.due(now)) protect(v, true);
+    undoDamage(v, now);
 }
 
 }  // namespace vehicle

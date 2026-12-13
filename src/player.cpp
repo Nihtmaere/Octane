@@ -30,6 +30,24 @@ void neverWanted(const Ped& me, bool on) {
     PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(me, on);
 }
 
+void god(const Ped& me, bool on) {
+    ENTITY::SET_ENTITY_INVINCIBLE(me, on);
+    ENTITY::SET_ENTITY_CAN_BE_DAMAGED(me, !on);
+}
+
+void standFirm(const Ped& me, bool on) {
+    constexpr int kEveryCause = 0x3EFFF;
+    PED::SET_PED_CAN_RAGDOLL(me, !on);
+    PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT(me, !on);
+    if (on) PED::SET_RAGDOLL_BLOCKING_FLAGS(me, kEveryCause);
+    else PED::CLEAR_RAGDOLL_BLOCKING_FLAGS(me, Hash(kEveryCause));
+}
+
+void ignore(const Ped& me, bool on) {
+    PLAYER::SET_EVERYONE_IGNORE_PLAYER(me, on);
+    PLAYER::SET_POLICE_IGNORE_PLAYER(me, on);
+}
+
 }  // namespace
 
 void start() {
@@ -65,19 +83,19 @@ void tick(double now) {
     g_ped = me;
 
     // Switched off: the game gets its own value back, once.
-    if (g_god.step() == Change::Off) ENTITY::SET_ENTITY_INVINCIBLE(me, FALSE);
-    if (g_noRagdoll.step() == Change::Off) PED::SET_PED_CAN_RAGDOLL(me, TRUE);
-    if (g_ignored.step() == Change::Off) PLAYER::SET_EVERYONE_IGNORE_PLAYER(me, FALSE);
+    if (g_god.step() == Change::Off) god(me, false);
+    if (g_noRagdoll.step() == Change::Off) standFirm(me, false);
+    if (g_ignored.step() == Change::Off) ignore(me, false);
     if (g_ammo.step() == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
     const Change wanted = g_neverWanted.step();
     if (wanted != Change::None) neverWanted(me, wanted == Change::On);
 
+    if (g_noRagdoll.on) standFirm(me, true);  // every frame: one explosion in between is enough to fall
     static Timer timer{0.5};
     if (!timer.due(now) && same) return;
-    if (g_god.on) ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);
+    if (g_god.on) god(me, true);
     if (g_stamina.on) PED::_RESTORE_PED_STAMINA(me, 100.f);
-    if (g_noRagdoll.on) PED::SET_PED_CAN_RAGDOLL(me, FALSE);
-    if (g_ignored.on) PLAYER::SET_EVERYONE_IGNORE_PLAYER(me, TRUE);
+    if (g_ignored.on) ignore(me, true);
     if (g_ammo.on) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, TRUE);
     if (g_neverWanted.on) PLAYER::SET_MAX_WANTED_LEVEL(0);
 }

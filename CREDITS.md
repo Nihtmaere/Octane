@@ -8,5 +8,8 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   ViceHook turned into C++. Licence: `sdk/LICENSE-nativedb`.
 - **worldsmith by worldsmithh** (https://github.com/worldsmithh/WorldSmithTrainerVI) and **gta6master** by oakboat
   (https://github.com/oakboat/gta6master): what the natives behind the profile and relationship locks mean. None of their code is used.
+- **Kerosene's published notes**: that the game takes its pad through GameInput on every emulator, and which causes the ragdoll blocking
+  flags name (found by lemonteaau).
+- **Wine's** `gameinput.idl`: the order of the functions in Microsoft's GameInput interface.
 
 Octane 1.x was based on Kerosene by ACDevkit. This version contains none of its code.

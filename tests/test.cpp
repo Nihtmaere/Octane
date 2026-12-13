@@ -1,8 +1,10 @@
 // The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
 // the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
 #include "../src/common.h"
+#include "../src/guard.h"
 #include "../src/pad.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -69,6 +71,9 @@ template <typename T>
 void give(uint64_t* out, const T& v) { std::memcpy(out, &v, sizeof v); }
 
 // ---- the world ---------------------------------------------------------------------------------------------------------------
+float g_health[3] = {1000, 900, 800};  // the car's engine, body and tank
+uint32_t g_carProofs = 0x100;
+Vector3 g_look, g_eye;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_maxStars = 5;
@@ -83,6 +88,16 @@ void world() {
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? kCar : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
+    n[0xBC4DDF7E6F240053ull] = [](const Cells&, uint64_t* r) { give(r, g_health[0]); };
+    n[0x81CC3E91BDEEC47Aull] = [](const Cells&, uint64_t* r) { give(r, g_health[1]); };
+    n[0x92AF6741E1A564CAull] = [](const Cells&, uint64_t* r) { give(r, g_health[2]); };
+    n[0x74B9AB107423A466ull] = [](const Cells& a, uint64_t*) { g_health[0] = arg<float>(a, 2); };
+    n[0x0D73985FAA33551Bull] = [](const Cells& a, uint64_t*) { g_health[1] = arg<float>(a, 2); };
+    n[0x1C4136B3954D6E71ull] = [](const Cells& a, uint64_t*) { g_health[2] = arg<float>(a, 2); };
+    n[0x05EF7715930F2528ull] = [](const Cells&, uint64_t* r) { r[0] = g_carProofs; };
+    n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
+    n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
+    n[0xF467A691A6ACDFDFull] = [](const Cells&, uint64_t* r) { give(r, g_eye); };
     n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
@@ -103,6 +118,47 @@ void world() {
     n[0xB99BA0E3611EFFBBull] = [](const Cells& a, uint64_t*) { g_condition[uint32_t(a[0])] = int(a[1]); };
     n[0x90E741FD01D39097ull] = [](const Cells&, uint64_t* r) { give(r, g_bondNow); };
     n[0xE511D254B392363Dull] = [](const Cells& a, uint64_t*) { g_bondNow = float(int(a[0])); };
+}
+
+// ---- GameInput, as the emulator hands it to the game -----------------------------------------------------------------------------
+guard::PadState g_held{};       // what the player holds
+struct Object { void** table; };
+void* g_readingTable[25];
+void* g_inputTable[25];
+Object g_reading{g_readingTable}, g_inputObject{g_inputTable};
+uint8_t g_image[0x600];
+
+ULONG __stdcall released(void*) { return 1; }
+int __stdcall kindOf(void*) { return 0x40000; }
+HRESULT __stdcall current(void*, int, void*, void** out) { *out = &g_reading; return S_OK; }
+HRESULT __stdcall create(void** out) { *out = &g_inputObject; return S_OK; }
+bool __stdcall padState(void*, void* out) { std::memcpy(out, &g_held, sizeof g_held); return true; }
+bool __stdcall mouseState(void*, void* out) { *static_cast<uint32_t*>(out) = 1; return true; }
+
+void gameImage() {
+    for (int i = 0; i < 25; ++i) g_readingTable[i] = g_inputTable[i] = reinterpret_cast<void*>(&released);
+    g_inputTable[4] = reinterpret_cast<void*>(&current);
+    g_readingTable[3] = reinterpret_cast<void*>(&kindOf);
+    g_readingTable[16] = reinterpret_cast<void*>(&mouseState);
+    g_readingTable[22] = reinterpret_cast<void*>(&padState);
+    auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(g_image);
+    dos->e_magic = IMAGE_DOS_SIGNATURE;
+    dos->e_lfanew = 0x80;
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_image + 0x80);
+    nt->Signature = IMAGE_NT_SIGNATURE;
+    nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress = 0x400;
+    auto dll = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(g_image + 0x400);
+    dll[0].Name = 0x500;
+    dll[0].FirstThunk = 0x540;
+    std::memcpy(g_image + 0x500, "gameinput.dll", 14);
+    *reinterpret_cast<void**>(g_image + 0x540) = reinterpret_cast<void*>(&create);
+}
+
+// What the game gets when it asks for the pad, the way it asks.
+guard::PadState gameSees() {
+    guard::PadState s{};
+    reinterpret_cast<bool(__stdcall*)(void*, void*)>(g_readingTable[22])(&g_reading, &s);
+    return s;
 }
 
 void picture(const char* name) {  // only when asked: octane_test pictures
@@ -152,6 +208,7 @@ void drawText(const char* text, float x, float y, float size, uint32_t c, int al
 int createTexture(const char*) { return 1; }
 void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
 void showNotification(const char* text) { g_said.push_back(text); }
+void* getGameBase() { return g_image; }
 uint32_t getGameVersion() { return 1794606036; }
 uint32_t getHookVersion() { return 0x000900; }
 void logLine(const char*) {}
@@ -183,6 +240,7 @@ int main(int argc, char** argv) {
     g_score[jason] = -26;
     g_condition[jason] = 1;
     world();
+    gameImage();
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
     g_host = ConvertThreadToFiber(nullptr);
     g_fiber = CreateFiber(1 << 20, fiberMain, nullptr);
@@ -225,9 +283,13 @@ int main(int argc, char** argv) {
     tap(VK_RETURN);
     check(g_fixed == 1, "Repair in a car");
     tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(40);
-    check(g_godCar, "Unbreakable protects the car");
+    check(g_godCar && g_carProofs == 0x1FF, "Unbreakable protects the car");
+    g_health[0] = -200; g_health[1] = 300; frames(1);
+    check(g_health[0] == 1000 && g_health[1] == 900 && g_fixed == 2, "damage that got through is undone at once");
     g_inCar = false; frames(40);
-    check(!g_godCar, "and lets go of it when you get out");
+    check(g_godCar, "it stays protected when you get out");
+    tap(VK_RETURN); frames(2);
+    check(!g_godCar && g_carProofs == 0x100, "and is as the game had it when switched off");
     tap(VK_BACK);
 
     g_pos = game::vec(1, 2, 3);
@@ -253,12 +315,47 @@ int main(int argc, char** argv) {
     g_bondNow = 10; frames(70);
     check(g_bondNow == 40, "Lock Relationship too (and the cursor skips the plain texts)");
     if (pictures) picture("story");
+    // The pad and the open menu. GameInput's bits: 1 Menu, 4 A, 8 B, 0x100 D-pad Left, 0x800 R1.
+    g_held = {0x4 | 0x1, 0, 1.f, 0.5f, 0, 0.7f, 0};
+    check(gameSees().buttons == 0x1 && gameSees().rightTrigger == 0, "menu open: no shooting and no buttons, but Options still pauses");
+    check(gameSees().leftX == 0.5f && gameSees().rightX == 0.7f, "walking and looking still work");
+    g_inCar = true; frames(2);
+    check(gameSees().buttons == 0x1 && gameSees().rightTrigger == 0, "R2 held since before stays hidden in a car");
+    g_held.rightTrigger = 0; gameSees(); g_held.rightTrigger = 1;
+    check(gameSees().rightTrigger == 1, "pressed anew it is the gas");
+    g_inCar = false; frames(2);
+    g_held = {0x8, 0, 0, 0, 0, 0, 0};
+    gameSees();
     tap(VK_F12);
-    frames(1);
+    frames(30);
     check(g_drawn.empty(), "F12 closes it");
+    check(gameSees().buttons == 0, "the circle that closed the menu does nothing in the game");
+    g_held.buttons = 0; gameSees(); g_held.buttons = 0x8;
+    check(gameSees().buttons == 0x8, "the next one does");
+    g_held.buttons = 0x900;
+    check(gameSees().buttons == 0x800, "R1 + D-pad Left: the game doesn't get the D-pad");
+    g_held = {};
 
+    const float kQuarter = 1.5707963f;
+    auto flyTo = [&](float dx, float dy, float dz) {
+        const Vector3 from = g_pos;
+        g_keys('W', 1, 0, FALSE, FALSE, FALSE, FALSE);
+        frames(60);
+        g_keys('W', 1, 0, FALSE, FALSE, TRUE, TRUE);
+        frames(60);
+        const float x = g_pos.x - from.x, y = g_pos.y - from.y, z = g_pos.z - from.z;
+        return x * dx + y * dy + z * dz > 0.95f * std::sqrt(x * x + y * y + z * z) && x * x + y * y + z * z > 300;
+    };
+    g_look = game::vec(0, 0, kQuarter);  // facing west, in radians, from 4 m behind
+    g_eye = game::vec(g_pos.x + 4, g_pos.y, g_pos.z + 0.5f);
     tap(VK_PRIOR); frames(2);
     check(g_frozen, "Page Up: Noclip on");
+    check(flyTo(-1, 0, 0), "forward goes where the camera looks: west");
+    g_look = game::vec(0.7853982f, 0, -kQuarter);
+    check(flyTo(0.7071f, 0, 0.7071f), "east and half up");
+    g_held = {0x4, 1, 1, 1, 1, 0.5f, 0};
+    check(gameSees().buttons == 0 && gameSees().leftX == 0 && gameSees().rightX == 0.5f, "while flying the pad only turns the camera");
+    g_held = {};
     tap(VK_PRIOR); frames(2);
     check(!g_frozen, "and off");
 

@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
-set(SOURCES src/common.cpp src/config.cpp src/menu.cpp src/pad.cpp src/player.cpp src/noclip.cpp src/vehicle.cpp src/teleport.cpp
+set(SOURCES src/common.cpp src/config.cpp src/guard.cpp src/menu.cpp src/pad.cpp src/player.cpp src/noclip.cpp src/vehicle.cpp src/teleport.cpp
             src/story.cpp src/main.cpp)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 add_compile_options(/W4 /WX /utf-8)

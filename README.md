@@ -3,7 +3,7 @@
 A trainer for GTA VI story mode (build 1.0.2.1), on [ViceHook](https://github.com/0x000NULL/vicehook). Version 2 is written from
 scratch and still in development.
 
-**F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back.
+**F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
 - **Player:** god mode, heal, stamina, no ragdoll, infinite ammo, everyone ignores you, never wanted, noclip (Page Up)
 - **Vehicle:** repair, flip upright, unbreakable
