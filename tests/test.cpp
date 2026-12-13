@@ -327,8 +327,12 @@ int main(int argc, char** argv) {
     tap(VK_UP); tap(VK_RETURN); frames(60);
     check(said("You already carry the Girardi ES9 Pistol") && g_carried.size() == 2, "not given twice");
     const auto kept = g_carried.size();
-    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(120);
+    for (int i = 0; i < 3; ++i) tap(VK_DOWN);
+    tap(VK_RETURN); frames(120);
     check(said("The game refused the Klose K17 Pistol") && g_carried.size() == kept, "a refused one costs you nothing");
+    g_carried = {1, 2};  // two handguns the list doesn't know
+    tap(VK_DOWN); tap(VK_RETURN); frames(120);
+    check(said("No room for the Pistol: remove a weapon first") && g_carried.size() == 2, "full hands are said, nothing is lost");
     tap(VK_BACK); tap(VK_UP); tap(VK_RETURN); frames(130);
     check(g_carried.empty(), "Remove Carried");
     tap(VK_BACK);

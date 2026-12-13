@@ -9,7 +9,7 @@
 namespace noclip {
 namespace {
 
-constexpr float kPi = 3.14159265f;
+constexpr float kPi = 3.14159265f;  // angles are in radians in this game
 
 bool g_on = false;
 bool g_floating = false;        // saved: a reload in the middle must not leave you frozen
@@ -18,7 +18,6 @@ float g_speed = 20.f;           // metres a second
 Entity g_body;
 Vector3 g_at, g_velocity;
 double g_last = 0, g_again = 0;
-float g_unit = 1.f;             // what turns the camera's angles into radians: this game gives radians already
 
 // Our own camera, circling you. The game's one stays behind you while you are moved around, so the right stick can't turn it; as
 // soon as you push that stick, this one takes over until Noclip ends.
@@ -49,8 +48,8 @@ void startOrbit() {
     const bool car = game::myVehicle().valid();
     const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2), eye = CAM::GET_GAMEPLAY_CAM_COORD();
     const float dx = eye.x - g_at.x, dy = eye.y - g_at.y, dz = eye.z - g_at.z;
-    g_orbit.yaw = look.z * g_unit;
-    g_orbit.pitch = std::clamp(look.x * g_unit, -1.4f, 1.4f);
+    g_orbit.yaw = look.z;
+    g_orbit.pitch = std::clamp(look.x, -1.4f, 1.4f);
     g_orbit.height = car ? 1.2f : 0.6f;
     g_orbit.distance = std::clamp(std::sqrt(dx * dx + dy * dy + dz * dz), car ? 7.f : 3.5f, 30.f);  // planes are seen from further away
     g_orbit.cam = CAM::CREATE_CAMERA_WITH_PARAMS(joaat("DEFAULT_SCRIPTED_CAMERA"), eyeOfOrbit(), Vector3{}, 50.f, TRUE, 2);
@@ -84,19 +83,6 @@ void release() {
     if (g_body.valid() && ENTITY::DOES_ENTITY_EXIST(g_body)) setFloating(g_body, false);
     g_body = Entity{};
     g_floating = false;
-}
-
-float apart(float a, float b) { return std::fabs(std::remainder(a - b, 2 * kPi)); }
-
-// The camera looks at you, so where it stands shows which way it really faces: that settles whether its angles are in radians.
-void learnUnit() {
-    const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2), eye = CAM::GET_GAMEPLAY_CAM_COORD();
-    const float dx = g_at.x - eye.x, dy = g_at.y - eye.y;
-    if (dx * dx + dy * dy < 0.5f) return;  // first person: nothing to see from here
-    const float yaw = std::atan2(-dx, dy);
-    g_unit = apart(look.z, yaw) <= apart(look.z * kPi / 180, yaw) ? 1.f : kPi / 180;
-    note(format("noclip: camera %.2f %.2f %.2f, seen from where it stands %.2f %.2f, taken as %s", look.x, look.y, look.z,
-                std::atan2(g_at.z - eye.z, std::sqrt(dx * dx + dy * dy)), yaw, g_unit == 1.f ? "radians" : "degrees"));
 }
 
 }  // namespace
@@ -147,7 +133,6 @@ void tick(double time) {
         g_floating = true;
         g_last = time;
         g_again = 0;
-        learnUnit();
     }
     if (time >= g_again) {  // the game's scripts sometimes let go of you
         setFloating(body, true);
@@ -176,7 +161,7 @@ void tick(double time) {
     up = std::clamp(up, -1.f, 1.f);
 
     const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    float yaw = look.z * g_unit, pitch = look.x * g_unit;
+    float yaw = look.z, pitch = look.x;
     if (g_orbit.cam) {
         yaw = g_orbit.yaw = std::remainder(g_orbit.yaw - turn * 2.8f * dt, 2 * kPi);
         pitch = g_orbit.pitch = std::clamp(g_orbit.pitch + tilt * 2.f * dt, -1.4f, 1.4f);

@@ -9,6 +9,7 @@ struct Rack { const char* title; Carry carry; const Weapon* weapons; int count; 
 
 inline constexpr Weapon kW0[] = {
     {"Duke 1922 Pistol", 0x63701876}, {"Fairview Kalinga .50", 0x29EB8AE0}, {"Girardi ES9 Pistol", 0x362C337E},
+    {"Girardi ES18 Pistol", 0xB46F4EFE},
     {"Klose K17 MCD Pistol", 0x58A6DAA2}, {"Klose K17 Pistol", 0x5875B5DC}, {"Pistol", 0x7F0243FE},
     {"Schlamm DRX Pistol", 0x9FCAD864}, {"Scorpio Nipper .38", 0xA0F6D6A7},
 };
@@ -73,12 +74,12 @@ inline constexpr Weapon kW13[] = {
     {"Tennis Racket", 0x7B806ACE}, {"Volleyball", 0xC35C9BF1}, {"Wheee Disc", 0x48281305},
 };
 inline constexpr Weapon kW14[] = {
-    {"Easter Egg", 0xB77A8708}, {"Girardi ES18 Pistol", 0xB46F4EFE}, {"Golf Club", 0x74FBF8D2}, {"Mini Football", 0x9BFBEA47},
+    {"Easter Egg", 0xB77A8708}, {"Golf Club", 0x74FBF8D2}, {"Mini Football", 0x9BFBEA47},
     {"Wrench", 0x535741A4},
 };
 
 inline constexpr Rack kRacks[] = {
-    {"Pistols", Carry::Handgun, kW0, 8},
+    {"Pistols", Carry::Handgun, kW0, 9},
     {"Revolvers", Carry::Handgun, kW1, 5},
     {"SMGs", Carry::LongGun, kW2, 8},
     {"Shotguns", Carry::LongGun, kW3, 12},
@@ -88,9 +89,9 @@ inline constexpr Rack kRacks[] = {
     {"Machine Guns", Carry::LongGun, kW7, 2},
     {"Launchers", Carry::LongGun, kW8, 5},
     {"Thrown", Carry::Free, kW9, 4},
-    {"Special", Carry::Free, kW10, 2},
+    {"Special", Carry::Handgun, kW10, 2},
     {"Melee", Carry::Melee, kW11, 33},
     {"Tools", Carry::Free, kW12, 6},
     {"Sports", Carry::Free, kW13, 10},
-    {"Other", Carry::Free, kW14, 5},
+    {"Other", Carry::Free, kW14, 4},
 };

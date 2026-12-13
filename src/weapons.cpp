@@ -38,12 +38,10 @@ void takeOne(const Ped& me, Carry kind) {
     for (int i = 0; i < 20; ++i) WAIT(0);
 }
 
-bool receive(const Ped& me, uint32_t key) { return hook::giveWeapon(me, key) && arrives(me, key); }
-
 void give(const Weapon& w, Carry kind) {
     const Ped me = game::me();
     const bool had = carries(me, w.key);
-    bool got = had;
+    bool got = had, accepted = false;
     const Weapon* gone = nullptr;
     if (!had) {
         const auto before = kind == Carry::Free ? std::vector<const Weapon*>() : carried(me, kind);
@@ -52,13 +50,15 @@ void give(const Weapon& w, Carry kind) {
             for (const Weapon* b : before)
                 if (!carries(me, b->key)) gone = b;
         }
-        got = receive(me, w.key);
-        if (!got && gone) receive(me, gone->key);  // you keep what you had
+        accepted = hook::giveWeapon(me, w.key);  // the game says yes even when there is no room
+        got = accepted && arrives(me, w.key);
+        if (!got && gone) hook::giveWeapon(me, gone->key);  // you keep what you had
     }
     const bool owned = got || WEAPON::HAS_PED_GOT_WEAPON(me, w.key, 0, FALSE);
-    note(format("weapon %s: %s, %s made way", w.name, had ? "already there" : got ? "given" : owned ? "owned but not carried" : "refused",
+    note(format("weapon %s: %s, %s made way", w.name, had ? "already there" : got ? "given" : owned ? "owned but not carried" : accepted ? "no room" : "refused",
                 gone ? gone->name : "nothing"));
-    if (!owned) return say(std::string("The game refused the ") + w.name);
+    if (!owned) return say(accepted ? std::string("No room for the ") + w.name + ": remove a weapon first"
+                                    : std::string("The game refused the ") + w.name);
     WEAPON::SET_CURRENT_PED_WEAPON(me, w.key, TRUE, 0, FALSE, FALSE, 0);
     say(std::string(had ? "You already carry the " : "You got the ") + w.name);
 }
