@@ -89,6 +89,29 @@ static auto giver() {
 bool canGiveWeapons() { return giver() != nullptr; }
 bool giveWeapon(const Ped& ped, uint32_t key) { return giver() && giver()(ped, key); }
 
+static auto reader() {
+    static const auto fn = find<decltype(&getVehicleParts)>("getVehicleParts");
+    return fn;
+}
+bool canChangeParts() { return reader() != nullptr; }
+
+std::vector<uint32_t> parts(const Vehicle& v) {
+    std::vector<uint32_t> out(1024);
+    const int n = reader() ? reader()(v, out.data(), int(out.size())) : 0;
+    out.resize(size_t(n < 0 ? 0 : n > int(out.size()) ? int(out.size()) : n));
+    return out;
+}
+
+bool addPart(const Vehicle& v, uint32_t part) {
+    static const auto fn = find<decltype(&addVehiclePart)>("addVehiclePart");
+    return fn && fn(v, part);
+}
+
+bool removePart(const Vehicle& v, uint32_t part) {
+    static const auto fn = find<decltype(&removeVehiclePart)>("removeVehiclePart");
+    return fn && fn(v, part);
+}
+
 bool pad(VhPad* out) {
     static const auto fn = find<decltype(&getPadState)>("getPadState");
     return fn && fn(out);

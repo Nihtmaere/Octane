@@ -5,14 +5,15 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
 - **ViceHook** by Ethan Aldrich (MIT, https://github.com/0x000NULL/vicehook): the script hook Octane runs on. `sdk/inc` is its SDK,
   from commit 39a09cc; its licence is `sdk/LICENSE`. How its menu calls some natives was used as a
   reference, and the vehicles in `src/models.h` come from its list (`menu/spawnlist.h`), as do the weapons in
-  `src/arms.h` (`menu/weaponlist.h`).
+  `src/arms.h` (`menu/weaponlist.h`), and the colors, tints, neon and rims in `src/looks.h`.
 - **GTA VI NativeDB** from ScriptHook VI (CC BY 4.0, https://github.com/modpapi/scripthook-vi): the names in `sdk/inc/natives.h`, which
   ViceHook turned into C++. Licence: `sdk/LICENSE-nativedb`.
 - **worldsmith by worldsmithh** (https://github.com/worldsmithh/WorldSmithTrainerVI) and **gta6master** by oakboat
   (https://github.com/oakboat/gta6master): what the natives behind the profile and relationship locks mean. None of their code is used.
 - **Kerosene's published notes**: that the game takes its pad through GameInput on every emulator, and which causes the ragdoll blocking
   flags name (found by lemonteaau), and the native that clears the immobilizer (found by Gamen0ut),
-  and how many weapons of a kind a character can carry and what takes one away (with letilav0/VISE and KillianG/gta6-cheat-menu).
+  and how many weapons of a kind a character can carry and what takes one away (with letilav0/VISE and KillianG/gta6-cheat-menu),
+  and where the game lists the parts that fit a vehicle (found by menyoo-dx12, MIT, and Gamen0ut), the names of the part slots and the trackers.
 - **Wine's** `gameinput.idl`: the order of the functions in Microsoft's GameInput interface.
 
 Octane 1.x was based on Kerosene by ACDevkit. This version contains none of its code.

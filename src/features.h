@@ -26,6 +26,11 @@ menu::Page* page();
 void tick(double now);
 }  // namespace vehicle
 
+namespace shop {
+void row(menu::Page& page);
+int removeTracker(const Vehicle& v);  // how many came off
+}  // namespace shop
+
 namespace spawner {
 void start();
 void row(menu::Page& page);

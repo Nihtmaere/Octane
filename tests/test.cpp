@@ -5,6 +5,7 @@
 #include "../src/guard.h"
 #include "../src/pad.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -79,6 +80,7 @@ bool g_padOn = false;
 Vector3 g_look, g_eye, g_camAt, g_camTo;
 bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
+std::vector<uint32_t> g_parts = {1, 2, 3, 0x8BC8BE8D};  // on every vehicle: a hood, a paint of two layers, a tracker
 std::vector<uint32_t> g_carried;  // handguns, at most two
 uint32_t g_hand = 0;
 std::vector<uint64_t> g_spawned;  // model keys
@@ -244,6 +246,29 @@ BOOL giveWeapon(Ped, uint32_t key) {
     if (g_carried.size() < 2) g_carried.push_back(key);
     return TRUE;
 }
+// Hoods are 1, 11, 12 and 13 (which no vehicle takes); a paint is always two parts of its own.
+int getVehicleParts(Vehicle, uint32_t* out, int cap) {
+    for (size_t i = 0; i < g_parts.size() && int(i) < cap; ++i) out[i] = g_parts[i];
+    return int(g_parts.size());
+}
+BOOL removeVehiclePart(Vehicle, uint32_t part) {
+    for (size_t i = 0; i < g_parts.size(); ++i) if (g_parts[i] == part) g_parts.erase(g_parts.begin() + long(i));
+    return TRUE;
+}
+BOOL addVehiclePart(Vehicle v, uint32_t part) {
+    const auto hood = [](uint32_t p) { return p == 1 || (p >= 11 && p <= 12); };
+    if (part == 13) return TRUE;
+    if (hood(part)) for (uint32_t p : {1u, 11u, 12u}) removeVehiclePart(v, p);
+    if (part == 0x1E999670 || part == 0xBD7415B9) {
+        for (uint32_t p : {2u, 3u, 21u, 22u, 31u, 32u}) removeVehiclePart(v, p);
+        const uint32_t layer = part == 0x1E999670 ? 21 : 31;
+        g_parts.push_back(layer);
+        g_parts.push_back(layer + 1);
+    } else {
+        g_parts.push_back(part);
+    }
+    return TRUE;
+}
 int createTexture(const char*) { return 1; }
 void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
 void showNotification(const char* text) { g_said.push_back(text); }
@@ -268,6 +293,12 @@ int watchPad() {
     pad::close();
     std::printf("%d of 180 frames with a pad\n", seen);
     return seen ? 0 : 1;
+}
+
+std::vector<uint32_t> testFitting(uint32_t slot) {
+    if (slot == 0x659DA09B) return {11, 12, 13};
+    if (slot == 0x1324C9DA) return {0x13910C13, 0x1D07C02C, 0x83FD8E1A};
+    return {};
 }
 
 int main(int argc, char** argv) {
@@ -343,7 +374,8 @@ int main(int argc, char** argv) {
     tap(VK_RETURN);
     check(drawn("Get In") && drawn("Super"), "the spawner");
     if (pictures) picture("spawner");
-    tap(VK_DOWN); tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
+    for (int i = 0; i < 4; ++i) tap(VK_DOWN);
+    tap(VK_RETURN);
     check(drawn("Emerus") && drawn("Zorrusso"), "its first kind");
     tap(VK_RETURN); tap(VK_RETURN);
     check(said("One at a time") && drawn("Emerus"), "the menu goes on while one is being made");
@@ -361,6 +393,46 @@ int main(int argc, char** argv) {
     check(g_removed == 2, "Remove Spawned");
     tap(VK_BACK);
     g_ride = kCar;
+    check(std::count(g_parts.begin(), g_parts.end(), 0x8BC8BE8Du) == 0, "a spawned vehicle loses its tracker");
+    g_parts = {1, 2, 3, 0x8BC8BE8D};
+    const auto sorted = [] { auto p = g_parts; std::sort(p.begin(), p.end()); return p; };
+    using Ids = std::vector<uint32_t>;
+    tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("Get in a vehicle first"), "the Mod Shop on foot");
+    tap(VK_BACK);
+    g_inCar = true;
+    tap(VK_RETURN);
+    check(drawn("Paint") && drawn("Remove Tracker"), "the Mod Shop");
+    tap(VK_RETURN);
+    check(drawn("Main Color") && !drawn("Livery"), "a slot without choices isn't shown");
+    tap(VK_RIGHT); tap(VK_RIGHT);
+    if (pictures) picture("paint");
+    check(sorted() == Ids{1, 31, 32, 0x8BC8BE8D} && drawn("< Mahogany >"), "Right twice: the second color");
+    tap(VK_LEFT); tap(VK_LEFT);
+    check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "back to stock puts both layers back");
+    tap(VK_RIGHT);
+    tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_LEFT);
+    check(said("Hood: that one doesn't go on this vehicle") && drawn("< Stock >"), "a part that doesn't go on is said");
+    tap(VK_RETURN);
+    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
+    check(sorted() == Ids{12, 21, 22, 0x8BC8BE8D} && drawn("On"), "a hood from the list");
+    tap(VK_BACK); tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_RETURN); tap(VK_DOWN); tap(VK_RETURN);
+    if (pictures) picture("rims");
+    tap(VK_RETURN);
+    check(g_parts.size() == 5 && drawn("On"), "rims by name");
+    tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("Full Upgrade") && drawn("Engine"), "Performance");
+    tap(VK_RETURN);
+    check(said("Upgrades fitted: 1") && std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) == 1, "Full Upgrade takes stage 4");
+    if (pictures) picture("performance");
+    tap(VK_BACK); tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
+    check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
+    tap(VK_DOWN); tap(VK_RETURN);
+    check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
+    tap(VK_BACK);
+    g_inCar = false;
     tap(VK_DOWN); tap(VK_RETURN);
     check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");
     g_inCar = true;

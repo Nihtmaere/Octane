@@ -10,7 +10,7 @@ namespace {
 
 constexpr int kKindCount = int(sizeof kKinds / sizeof *kKinds);
 
-bool g_getIn = true, g_replace = true;
+bool g_getIn = true, g_replace = true, g_noTracker = true;
 std::vector<Vehicle> g_made;    // oldest first
 
 // Natives that take a model want the game's whole 64-bit key; the SDK's list still cuts it to 32.
@@ -82,6 +82,7 @@ void make(const Model& m, const Kind& kind) {
         VEHICLE::SET_VEHICLE_ENGINE_ON(v, TRUE, TRUE, FALSE);
     }
     if (g_replace) removeOthers(v);
+    if (g_noTracker) shop::removeTracker(v);
     say(std::string("Spawned ") + m.name);
 }
 
@@ -130,6 +131,7 @@ uint64_t modelKey(const char* name) {
 void start() {
     config::bind("spawner.get_in", &g_getIn);
     config::bind("spawner.replace", &g_replace);
+    config::bind("spawner.no_tracker", &g_noTracker);
 }
 
 void row(menu::Page& page) {
@@ -138,6 +140,7 @@ void row(menu::Page& page) {
     s_page.fill = [](menu::Page& p) {
         p.toggle("Get In", &g_getIn, "You sit in the new vehicle at once, with the engine running.");
         p.toggle("Replace the Last One", &g_replace, "The vehicles you spawned before are removed when a new one comes.");
+        if (hook::canChangeParts()) p.toggle("No Tracker", &g_noTracker, "Takes the tracker off every vehicle you spawn.");
         p.button("Remove Spawned", "Removes every vehicle you spawned but the one you're in.", [] {
             const int gone = removeOthers(Vehicle{});
             say(gone ? format("Removed %d", gone) : std::string("Nothing to remove"));

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 uint32_t joaat(const char* text);                  // the game's hash of a name
 std::string format(const char* pattern, ...);
@@ -45,6 +46,10 @@ bool keyDown(int key);          // is a key held? Also true for keys that are be
 void setKeyDown(int key, bool down);  // the key handler tells
 bool canGiveWeapons();          // ViceHook 0.6.0
 bool giveWeapon(const Ped& ped, uint32_t key);  // waits a few frames: only in a later:: job
+bool canChangeParts();          // ViceHook 0.9.0
+std::vector<uint32_t> parts(const Vehicle& v);      // every part it has now; empty when that can't be told
+bool addPart(const Vehicle& v, uint32_t part);      // takes the place of what was there
+bool removePart(const Vehicle& v, uint32_t part);
 bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one
 }  // namespace hook
 
