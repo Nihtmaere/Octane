@@ -1,0 +1,71 @@
+// Octane - a trainer for GTA VI story mode, on ViceHook. This file joins the parts and runs them once a frame.
+#include "features.h"
+#include "version.h"
+
+namespace {
+
+menu::Page g_home, g_settings;
+
+void fillHome(menu::Page& p) {
+    p.open("Player", player::page(), "Health, police, ammo and flying.");
+    p.open("Vehicle", vehicle::page(), "Repair and protect the vehicle you're in.");
+    p.open("Teleport", teleport::page(), "To your waypoint, and back.");
+    p.open("Story", story::page(), "Keep the criminal profiles and the relationship as they are.");
+    p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
+}
+
+void fillSettings(menu::Page& p) {
+    menu::fillSettings(p);
+    p.text("Octane", [] { return std::string(OCTANE_VERSION); });
+    const uint32_t hook = getHookVersion();
+    p.text("ViceHook", [hook] { return format("%u.%u.%u", hook >> 16, (hook >> 8) & 255, hook & 255); });
+}
+
+// On ViceHook's script thread, where natives may not be called: the keys are only remembered here.
+void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
+    const bool press = !isUp && !wasDown;
+    if (press && !menu::askingKey() && noclip::key(code)) return;
+    menu::key(code, !isUp, wasDown != FALSE);
+}
+
+void script() {
+    const uint32_t hook = getHookVersion();
+    note(format("Octane %s on ViceHook %u.%u.%u, game build %u", OCTANE_VERSION, hook >> 16, (hook >> 8) & 255, hook & 255,
+                getGameVersion()));
+    g_home.title = "Octane";
+    g_home.fill = fillHome;
+    g_settings.title = "Settings";
+    g_settings.fill = fillSettings;
+    menu::start(&g_home);
+    player::start();
+    noclip::start();
+    vehicle::start();
+    story::start();
+    config::load();
+    for (;;) {
+        const double now = seconds();
+        if (game::me().valid()) {
+            menu::frame(now);
+            player::tick(now);
+            noclip::tick(now);
+            vehicle::tick(now);
+            teleport::tick(now);
+            story::tick(now);
+        }
+        config::tick(now);
+        WAIT(0);
+    }
+}
+
+}  // namespace
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        scriptRegister(module, script);
+        keyboardHandlerRegister(onKey);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        keyboardHandlerUnregister(onKey);
+        scriptUnregister(module);
+    }
+    return TRUE;
+}

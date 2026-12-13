@@ -1,0 +1,91 @@
+#include "common.h"
+
+#include <cstdarg>
+#include <cstdio>
+
+uint32_t joaat(const char* text) {
+    uint32_t h = 0;
+    for (; *text; ++text) {
+        const unsigned char c = static_cast<unsigned char>(*text >= 'A' && *text <= 'Z' ? *text + 32 : *text);
+        h += c;
+        h += h << 10;
+        h ^= h >> 6;
+    }
+    h += h << 3;
+    h ^= h >> 11;
+    return h + (h << 15);
+}
+
+std::string format(const char* pattern, ...) {
+    char text[512];
+    va_list args;
+    va_start(args, pattern);
+    vsnprintf(text, sizeof text, pattern, args);
+    va_end(args);
+    return text;
+}
+
+void note(const std::string& text) { logLine(("[Octane] " + text).c_str()); }
+
+void say(const std::string& text) {
+    showNotification(text.c_str());
+    note(text);
+}
+
+#ifdef OCTANE_TEST
+double g_testClock = 100.0;  // the tests move time themselves
+double seconds() { return g_testClock; }
+#else
+double seconds() { return double(GetTickCount64()) / 1000.0; }
+#endif
+
+namespace hook {
+
+std::wstring folder() {
+    wchar_t path[MAX_PATH] = L"";
+    const DWORD n = GetModuleFileNameW(GetModuleHandleW(L"ViceHook.dll"), path, MAX_PATH);
+    std::wstring s(path, n);
+    const size_t slash = s.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? std::wstring() : s.substr(0, slash + 1);
+}
+
+namespace {
+template <typename Fn>
+Fn find(const char* name) {
+    const HMODULE dll = GetModuleHandleW(L"ViceHook.dll");
+    return dll ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(dll, name))) : nullptr;
+}
+}  // namespace
+
+bool blockKey(int key) {
+    static const auto fn = find<decltype(&blockGameKey)>("blockGameKey");
+    if (!fn) return false;
+    fn(key);
+    return true;
+}
+
+bool pad(VhPad* out) {
+    static const auto fn = find<decltype(&getPadState)>("getPadState");
+    return fn && fn(out);
+}
+
+}  // namespace hook
+
+namespace game {
+
+Ped me() { return PLAYER::PLAYER_PED_ID(); }
+Vehicle myVehicle() { return PED::GET_VEHICLE_PED_IS_USING(me(), FALSE); }
+Entity mover() {
+    const Vehicle v = myVehicle();
+    return v.valid() ? v : me();
+}
+Vector3 vec(float x, float y, float z) {
+    Vector3 v;
+    v.x = x;
+    v.y = y;
+    v.z = z;
+    return v;
+}
+Vector3 position(const Entity& e) { return ENTITY::GET_ENTITY_COORDS(e, FALSE); }
+
+}  // namespace game

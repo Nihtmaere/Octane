@@ -1,0 +1,19 @@
+# Octane
+
+A trainer for GTA VI story mode (build 1.0.2.1), on [ViceHook](https://github.com/0x000NULL/vicehook). Version 2 is written from
+scratch and still in development.
+
+**F12** opens the menu, or **RB + D-pad Left** on a pad. Arrows move and change, Enter picks, Backspace goes back.
+
+- **Player:** god mode, heal, stamina, no ragdoll, infinite ammo, everyone ignores you, never wanted, noclip (Page Up)
+- **Vehicle:** repair, flip upright, unbreakable
+- **Teleport:** to your waypoint, and back
+- **Story:** lock Jason's and Lucia's criminal profile and their relationship
+
+Copy `Octane.asi` and the `Octane` folder beside `ViceHook.dll`. Your settings are in `Octane\settings.ini`. Don't run it together with
+Octane 1.x or Kerosene: both would change the same things.
+
+`src/main.cpp` joins the parts, `src/features.h` lists the features, `src/menu.h` is the menu. `tests/test.cpp` runs the whole trainer
+without the game. Build: `cmake -S . -B build -A x64`, then `cmake --build build --config Release`.
+
+Who made what: [CREDITS.md](CREDITS.md). Licence: MIT.

@@ -1,0 +1,220 @@
+// The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
+// the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
+#include "../src/common.h"
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <map>
+#include <vector>
+
+extern double g_testClock;
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved);
+
+namespace {
+
+int g_failed = 0, g_passed = 0;
+void check(bool ok, const char* what) {
+    ++(ok ? g_passed : g_failed);
+    std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+}
+
+// ---- ViceHook -------------------------------------------------------------------------------------------------------------
+using Cells = std::vector<uint64_t>;
+std::map<uint64_t, std::function<void(const Cells&, uint64_t*)>> g_natives;
+uint64_t g_id = 0, g_result[16];
+Cells g_args;
+void (*g_script)() = nullptr;
+KeyboardHandler g_keys = nullptr;
+void* g_host = nullptr;
+void* g_fiber = nullptr;
+std::vector<std::string> g_drawn, g_said;
+
+void CALLBACK fiberMain(void*) { g_script(); }
+
+void frames(int n) {
+    for (int i = 0; i < n; ++i) {
+        g_drawn.clear();
+        g_testClock += 1.0 / 60;
+        SwitchToFiber(g_fiber);
+    }
+}
+void tap(DWORD key) {
+    g_keys(key, 1, 0, FALSE, FALSE, FALSE, FALSE);
+    g_keys(key, 1, 0, FALSE, FALSE, TRUE, TRUE);
+    frames(1);
+}
+bool drawn(const char* text) {
+    for (const std::string& s : g_drawn) if (s == text) return true;
+    return false;
+}
+bool said(const char* text) {
+    for (const std::string& s : g_said) if (s == text) return true;
+    return false;
+}
+
+template <typename T>
+T arg(const Cells& c, size_t i) {
+    T v{};
+    uint64_t raw[2] = {c.at(i), i + 1 < c.size() ? c[i + 1] : 0};
+    std::memcpy(&v, raw, sizeof v);
+    return v;
+}
+template <typename T>
+void give(uint64_t* out, const T& v) { std::memcpy(out, &v, sizeof v); }
+
+// ---- the world ---------------------------------------------------------------------------------------------------------------
+const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
+bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
+int g_fixed = 0, g_maxStars = 5;
+Vector3 g_pos;
+std::map<uint32_t, float> g_score;
+std::map<uint32_t, int> g_condition;
+float g_bondNow = 40;
+
+void world() {
+    auto& n = g_natives;
+    n[0x6471F11FF69D8A77ull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
+    n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? kCar : Entity{}); };
+    n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
+    n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
+    n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
+    n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
+    n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
+    n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
+    n[0x6C660BB25792A0F9ull] = [](const Cells&, uint64_t* r) { give(r, g_pos); };
+    n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) { g_pos = arg<Vector3>(a, 2); };
+    n[0x3954A11BDFD4E440ull] = [](const Cells&, uint64_t* r) { r[0] = g_waypoint; };
+    n[0x3C0878C4D64CF2F8ull] = [](const Cells&, uint64_t* r) { give(r, game::vec(500, 600, 0)); };
+    n[0xAD4630A3414E9FF6ull] = [](const Cells&, uint64_t* r) { r[0] = g_loaded; };
+    n[0x9CE61954D5D63565ull] = [](const Cells& a, uint64_t* r) {
+        const float z = 12.5f;
+        std::memcpy(reinterpret_cast<void*>(a[2]), &z, sizeof z);
+        r[0] = 1;
+    };
+    n[0xDBC5FD94E329B1B7ull] = [](const Cells& a, uint64_t* r) { give(r, g_score[uint32_t(a[0])]); };
+    n[0x4FA3A918D3A62600ull] = [](const Cells& a, uint64_t*) { g_score[uint32_t(a[0])] = arg<float>(a, 1); };
+    n[0x8E7E5529D775CC9Full] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(g_condition[uint32_t(a[0])]); };
+    n[0xB99BA0E3611EFFBBull] = [](const Cells& a, uint64_t*) { g_condition[uint32_t(a[0])] = int(a[1]); };
+    n[0x90E741FD01D39097ull] = [](const Cells&, uint64_t* r) { give(r, g_bondNow); };
+    n[0xE511D254B392363Dull] = [](const Cells& a, uint64_t*) { g_bondNow = float(int(a[0])); };
+}
+
+std::string settings() {
+    std::ifstream f((hook::folder() + L"Octane\\settings.ini").c_str(), std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(f), {});
+}
+
+}  // namespace
+
+extern "C" {
+void scriptRegister(HMODULE, void (*main)()) { g_script = main; }
+void scriptUnregister(HMODULE) {}
+void scriptWait(DWORD) { SwitchToFiber(g_host); }
+void nativeInit(uint64_t id) { g_id = id; g_args.clear(); std::memset(g_result, 0, sizeof g_result); }
+void nativePush64(uint64_t cell) { g_args.push_back(cell); }
+uint64_t* nativeCall() {
+    const auto it = g_natives.find(g_id);
+    if (it != g_natives.end()) it->second(g_args, g_result);
+    return g_result;
+}
+BOOL nativeExists(uint64_t) { return TRUE; }
+void keyboardHandlerRegister(KeyboardHandler handler) { g_keys = handler; }
+void keyboardHandlerUnregister(KeyboardHandler) {}
+void blockGameInput(uint32_t) {}
+void drawRect(float, float, float, float, uint32_t) {}
+void drawText(const char* text, float, float, float, uint32_t, int) { g_drawn.push_back(text); }
+int createTexture(const char*) { return -1; }
+void drawImage(int, float, float, float, float, float) {}
+void showNotification(const char* text) { g_said.push_back(text); }
+uint32_t getGameVersion() { return 1794606036; }
+uint32_t getHookVersion() { return 0x000900; }
+void logLine(const char*) {}
+}
+
+int main() {
+    DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
+    const uint32_t jason = joaat("jason");
+    check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
+    g_score[jason] = -26;
+    g_condition[jason] = 1;
+    world();
+    DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
+    g_host = ConvertThreadToFiber(nullptr);
+    g_fiber = CreateFiber(1 << 20, fiberMain, nullptr);
+    frames(5);
+    check(g_drawn.empty(), "nothing is drawn while the menu is closed");
+
+    tap(VK_F12);
+    check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
+    tap(VK_UP);
+    tap(VK_RETURN);
+    check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
+    tap(VK_BACK);
+    tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_UP);
+
+    tap(VK_RETURN);
+    check(drawn("God Mode") && drawn("Never Wanted"), "Enter opens Player");
+    tap(VK_RETURN); frames(60);
+    check(g_godMe, "God Mode on");
+    g_godMe = false; frames(40);
+    check(g_godMe, "God Mode is put back when the game takes it off");
+    frames(90);
+    check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
+    tap(VK_RETURN); frames(2);
+    check(!g_godMe, "God Mode off again");
+    for (int i = 0; i < 6; ++i) tap(VK_DOWN);
+    tap(VK_RETURN); frames(40);
+    check(g_maxStars == 0, "Never Wanted: no stars allowed");
+    tap(VK_LEFT); frames(2);
+    check(g_maxStars == 5, "Left switches it off: the game's limit is back");
+    tap(VK_BACK);
+
+    tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_RETURN);
+    check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");
+    g_inCar = true;
+    tap(VK_RETURN);
+    check(g_fixed == 1, "Repair in a car");
+    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(40);
+    check(g_godCar, "Unbreakable protects the car");
+    g_inCar = false; frames(40);
+    check(!g_godCar, "and lets go of it when you get out");
+    tap(VK_BACK);
+
+    g_pos = game::vec(1, 2, 3);
+    tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_RETURN);
+    check(said("Set a waypoint on the map first"), "To Waypoint without a waypoint");
+    g_waypoint = true;
+    tap(VK_RETURN); frames(700);
+    check(g_pos.x == 1 && g_pos.z == 3 && !g_frozen, "no ground ever loads: back to where you were");
+    tap(VK_RETURN); frames(30);
+    check(g_frozen && g_pos.z > 50, "held above the spot while it loads");
+    g_loaded = true; frames(3);
+    check(g_pos.x == 500 && g_pos.z > 13 && g_pos.z < 14 && !g_frozen, "then put on the ground");
+    tap(VK_DOWN); tap(VK_RETURN); frames(3);
+    check(g_pos.x == 1 && g_pos.y == 2, "Back returns");
+    tap(VK_BACK);
+
+    tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_RETURN); frames(70);
+    g_score[jason] = -80; g_condition[jason] = 0; frames(70);
+    check(g_score[jason] == -26 && g_condition[jason] == 1, "Lock Jason's Profile puts it back");
+    tap(VK_UP); tap(VK_RETURN); frames(70);
+    g_bondNow = 10; frames(70);
+    check(g_bondNow == 40, "Lock Relationship too (and the cursor skips the plain texts)");
+    tap(VK_F12);
+    frames(1);
+    check(g_drawn.empty(), "F12 closes it");
+
+    tap(VK_PRIOR); frames(2);
+    check(g_frozen, "Page Up: Noclip on");
+    tap(VK_PRIOR); frames(2);
+    check(!g_frozen, "and off");
+
+    std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
+    return g_failed ? 1 : 0;
+}

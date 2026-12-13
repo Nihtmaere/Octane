@@ -1,0 +1,61 @@
+// Octane - what every file uses: the ViceHook SDK, the config store and small helpers.
+#pragma once
+#include "natives.h"
+
+#include <cstdint>
+#include <string>
+
+uint32_t joaat(const char* text);                  // the game's hash of a name
+std::string format(const char* pattern, ...);
+void say(const std::string& text);                 // a message on screen, also written to ViceHook.log
+void note(const std::string& text);                // ViceHook.log only
+double seconds();                                  // a steady clock
+
+// An option that has something to undo: step() tells when it was switched on or off since the last call.
+enum class Change { None, On, Off };
+struct Switch {
+    bool on = false;
+    Change step() {
+        if (on == was_) return Change::None;
+        was_ = on;
+        return on ? Change::On : Change::Off;
+    }
+
+private:
+    bool was_ = false;
+};
+
+// True once per `every` seconds.
+struct Timer {
+    double every;
+    double next = 0;
+    bool due(double now) {
+        if (now < next) return false;
+        next = now + every;
+        return true;
+    }
+};
+
+// Functions newer than the oldest ViceHook Octane runs on. Each one says whether it was there.
+namespace hook {
+std::wstring folder();          // where ViceHook.dll is, with the closing backslash (plugins run from a temporary copy)
+bool blockKey(int key);         // keeps one key from the game this frame (ViceHook 0.7.0)
+bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one
+}  // namespace hook
+
+// Octane\settings.ini: variables are bound to a name once, filled by load(), and written back whenever one changed.
+namespace config {
+void bind(const char* name, bool* value);
+void bind(const char* name, int* value, int low, int high);
+void bind(const char* name, float* value, float low, float high);
+void load();
+void tick(double now);
+}  // namespace config
+
+namespace game {
+Ped me();
+Vehicle myVehicle();            // none when on foot
+Entity mover();                 // the vehicle you're in, else you
+Vector3 vec(float x, float y, float z);
+Vector3 position(const Entity& e);
+}  // namespace game

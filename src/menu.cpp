@@ -1,0 +1,343 @@
+#include "menu.h"
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+
+namespace menu {
+namespace {
+
+enum class Nav { Up, Down, Left, Right, Pick, Back, Toggle };
+
+// ---- state ------------------------------------------------------------------------------------------------------------
+Page* g_first = nullptr;
+std::vector<Page*> g_path;   // the pages you went through; the last one is shown
+std::deque<Nav> g_queue;     // filled by the key handler, used up by frame(): natives only run there
+bool g_open = false, g_refill = false;
+bool g_shoulder = false;     // the pad's RB is held
+int g_heldKey = 0;           // the arrow being held, for repeats
+Nav g_heldNav = Nav::Up;
+double g_heldNext = 0;
+std::string g_askWhat;
+std::function<void(int)> g_askDone;
+
+int g_menuKey = VK_F12;
+float g_x = 0.03f, g_y = 0.06f;
+bool g_blockKeys = true;
+
+// ---- looks: the colours of Octane's own logo ------------------------------------------------------------------------------
+constexpr uint32_t kPurple = 0x7B2CFF, kBlue = 0x1F7BFF, kCyan = 0x19F0FF;
+constexpr uint32_t kBack = 0x0B0B10E6, kHead = 0x0B0B10FA, kWhite = 0xF2F6FFFF, kDim = 0x9AA3B8FF, kFaint = 0xFFFFFF14;
+constexpr float kWidth = 0.235f, kHeadH = 0.085f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f;
+constexpr int kRowsShown = 12;
+
+uint32_t mix(uint32_t a, uint32_t b, float t) {
+    uint32_t out = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        const float x = float((a >> shift) & 255), y = float((b >> shift) & 255);
+        out |= uint32_t(std::lround(x + (y - x) * t)) << shift;
+    }
+    return out;
+}
+
+// The logo's purple, blue and cyan from left to right.
+void gradient(float x, float y, float w, float h, uint32_t alpha) {
+    constexpr int kSteps = 24;
+    for (int i = 0; i < kSteps; ++i) {
+        const float t = float(i) / float(kSteps - 1);
+        const uint32_t rgb = t < 0.5f ? mix(kPurple, kBlue, t * 2) : mix(kBlue, kCyan, t * 2 - 1);
+        drawRect(x + w * float(i) / kSteps, y, w / kSteps, h, rgb << 8 | alpha);
+    }
+}
+
+// ---- moving around --------------------------------------------------------------------------------------------------------
+void show(Page& p) {
+    p.rows.clear();
+    if (p.fill) p.fill(p);
+    const int n = int(p.rows.size());
+    p.cursor = n ? std::clamp(p.cursor, 0, n - 1) : 0;
+    for (int tries = 0; tries < n && p.rows[size_t(p.cursor)].quiet; ++tries) p.cursor = (p.cursor + 1) % n;
+}
+
+void move(Page& p, int by) {
+    const int n = int(p.rows.size());
+    for (int tries = 0; tries < n; ++tries) {
+        p.cursor = (p.cursor + by + n) % n;
+        if (!p.rows[size_t(p.cursor)].quiet) return;
+    }
+}
+
+void setOpen(bool open) {
+    g_open = open;
+    g_heldKey = 0;
+    if (!open) return;
+    if (g_path.empty()) g_path.push_back(g_first);
+    show(*g_path.back());
+}
+
+void act(Nav nav) {
+    if (nav == Nav::Toggle) return setOpen(!g_open);
+    if (!g_open) return;
+    Page& p = *g_path.back();
+    if (nav == Nav::Back) {
+        if (g_path.size() == 1) return setOpen(false);
+        g_path.pop_back();
+        return show(*g_path.back());
+    }
+    if (nav == Nav::Up || nav == Nav::Down) return move(p, nav == Nav::Up ? -1 : 1);
+    if (p.rows.empty() || p.rows[size_t(p.cursor)].quiet) return;
+    const Row row = p.rows[size_t(p.cursor)];  // a copy: running it may fill the page again
+    if (nav == Nav::Pick) {
+        if (row.pick) row.pick();
+        if (row.target) {
+            row.target->cursor = row.target->top = 0;
+            g_path.push_back(row.target);
+            show(*row.target);
+        }
+    } else if (row.turn) {
+        row.turn(nav == Nav::Left ? -1 : 1);
+    }
+}
+
+bool navOf(DWORD code, Nav* nav) {
+    switch (code) {
+        case VK_UP: case VK_NUMPAD8: case VK_GAMEPAD_DPAD_UP: *nav = Nav::Up; return true;
+        case VK_DOWN: case VK_NUMPAD2: case VK_GAMEPAD_DPAD_DOWN: *nav = Nav::Down; return true;
+        case VK_LEFT: case VK_NUMPAD4: case VK_GAMEPAD_DPAD_LEFT: *nav = Nav::Left; return true;
+        case VK_RIGHT: case VK_NUMPAD6: case VK_GAMEPAD_DPAD_RIGHT: *nav = Nav::Right; return true;
+        case VK_RETURN: case VK_NUMPAD5: case VK_GAMEPAD_A: *nav = Nav::Pick; return true;
+        case VK_BACK: case VK_NUMPAD0: case VK_GAMEPAD_B: *nav = Nav::Back; return true;
+        default: return false;
+    }
+}
+
+bool isPad(DWORD code) { return code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; }
+
+void keepKeysFromGame() {
+    blockGameInput(VH_BLOCK_PAD_NAV);
+    bool single = true;
+    for (int k : {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_NUMPAD0, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD5,
+                  VK_NUMPAD6, VK_NUMPAD8})
+        single = hook::blockKey(k) && single;
+    // An older ViceHook can only keep the whole keyboard away.
+    if (!single && g_blockKeys) blockGameInput(VH_BLOCK_KEYBOARD);
+}
+
+// ---- drawing ---------------------------------------------------------------------------------------------------------------
+void drawHelp(const std::string& help, float y) {
+    if (help.empty()) return;
+    // The overlay doesn't say how wide a text is, so lines break at a length that fits.
+    std::vector<std::string> lines(1);
+    size_t at = 0;
+    while (at < help.size()) {
+        size_t end = help.find(' ', at);
+        if (end == std::string::npos) end = help.size();
+        const std::string word = help.substr(at, end - at);
+        if (!lines.back().empty() && lines.back().size() + 1 + word.size() > 52) lines.emplace_back();
+        if (!lines.back().empty()) lines.back() += ' ';
+        lines.back() += word;
+        at = end + 1;
+    }
+    const float h = 0.012f + 0.023f * float(lines.size());
+    drawRect(g_x, y, kWidth, h, kBack);
+    gradient(g_x, y, kWidth, 0.002f, 0xFF);
+    for (size_t i = 0; i < lines.size(); ++i)
+        drawText(lines[i].c_str(), g_x + kPad, y + 0.006f + 0.023f * float(i), 0.0175f, kDim, 0);
+}
+
+void draw() {
+    static const int s_banner = createTexture("Octane\\banner.png");
+    Page& p = *g_path.back();
+    const int n = int(p.rows.size());
+    p.top = std::clamp(p.top, std::max(0, p.cursor - kRowsShown + 1), std::max(0, p.cursor));
+    p.top = std::min(p.top, std::max(0, n - kRowsShown));
+    float y = g_y;
+    drawRect(g_x, y, kWidth, kHeadH, kHead);
+    if (s_banner >= 0) drawImage(s_banner, g_x + 0.0325f, y + 0.008f, kWidth - 0.065f, 0, 1.f);
+    else drawText("OCTANE", g_x + kWidth / 2, y + 0.018f, 0.045f, kWhite, 1);
+    y += kHeadH;
+    gradient(g_x, y, kWidth, 0.003f, 0xFF);
+    drawRect(g_x, y + 0.003f, kWidth, kTitleH - 0.003f, kHead);
+    drawText(p.title.c_str(), g_x + kPad, y + 0.0085f, 0.0185f, kCyan << 8 | 0xFF, 0);
+    if (n > kRowsShown)
+        drawText(format("%d / %d", p.cursor + 1, n).c_str(), g_x + kWidth - kPad, y + 0.0085f, 0.0185f, kDim, 2);
+    y += kTitleH;
+    const int shown = std::min(n, kRowsShown);
+    drawRect(g_x, y, kWidth, kRowH * float(std::max(1, shown)), kBack);
+    if (!n) drawText("Nothing here", g_x + kPad, y + 0.007f, kText, kDim, 0);
+    for (int i = p.top; i < p.top + shown; ++i) {
+        const Row& row = p.rows[size_t(i)];
+        const bool here = i == p.cursor && !row.quiet;
+        if (here) {
+            gradient(g_x, y, kWidth, kRowH, 0x70);
+            drawRect(g_x, y, 0.0025f, kRowH, kCyan << 8 | 0xFF);
+        } else {
+            drawRect(g_x, y + kRowH - 0.001f, kWidth, 0.001f, kFaint);
+        }
+        drawText(row.label.c_str(), g_x + kPad, y + 0.0065f, kText, row.quiet ? kDim : kWhite, 0);
+        const float right = g_x + kWidth - kPad;
+        if (row.toggle) {
+            const float w = 0.021f, h = 0.018f, bx = right - w, by = y + (kRowH - h) / 2;
+            if (*row.toggle) gradient(bx, by, w, h, 0xFF);
+            else drawRect(bx, by, w, h, 0xFFFFFF30);
+            drawRect(*row.toggle ? bx + w - 0.0095f : bx + 0.0015f, by + 0.0025f, 0.008f, h - 0.005f, kWhite);
+        } else if (row.value) {
+            const std::string v = row.value();
+            drawText((here && row.turn ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
+        } else if (row.target) {
+            drawText(">", right, y + 0.0065f, kText, kDim, 2);
+        }
+        y += kRowH;
+    }
+    if (!shown) y += kRowH;
+    if (g_askDone) drawHelp("Press the new key for " + g_askWhat + ". Escape leaves it as it is.", y + 0.004f);
+    else if (n) drawHelp(p.rows[size_t(p.cursor)].help, y + 0.004f);
+}
+
+}  // namespace
+
+// ---- rows --------------------------------------------------------------------------------------------------------------------
+Row& Page::add(const std::string& label, const std::string& help) {
+    rows.emplace_back();
+    rows.back().label = label;
+    rows.back().help = help;
+    return rows.back();
+}
+Row& Page::button(const std::string& label, const std::string& help, std::function<void()> run) {
+    Row& r = add(label, help);
+    r.pick = std::move(run);
+    return r;
+}
+Row& Page::toggle(const std::string& label, bool* on, const std::string& help) {
+    Row& r = add(label, help);
+    r.toggle = on;
+    r.pick = [on] { *on = !*on; };
+    r.turn = [on](int by) { *on = by > 0; };
+    return r;
+}
+Row& Page::choice(const std::string& label, int* index, std::vector<std::string> names, const std::string& help) {
+    Row& r = add(label, help);
+    const int n = int(names.size());
+    r.turn = [index, n](int by) { if (n) *index = (*index + by + n) % n; };
+    r.value = [index, names] { return *index >= 0 && size_t(*index) < names.size() ? names[size_t(*index)] : std::string(); };
+    return r;
+}
+Row& Page::number(const std::string& label, float* value, float low, float high, float step, const char* pattern,
+                  const std::string& help) {
+    Row& r = add(label, help);
+    r.turn = [=](int by) {
+        const float steps = std::round((*value - low) / step) + float(by);  // whole steps: no 0.30000001
+        *value = std::clamp(low + steps * step, low, high);
+    };
+    r.value = [=] { return format(pattern, double(*value)); };
+    return r;
+}
+Row& Page::open(const std::string& label, Page* page, const std::string& help) {
+    Row& r = add(label, help);
+    r.target = page;
+    return r;
+}
+Row& Page::text(const std::string& label, std::function<std::string()> value) {
+    Row& r = add(label, "");
+    r.value = std::move(value);
+    r.quiet = true;
+    return r;
+}
+
+// ---- the rest of the program ----------------------------------------------------------------------------------------------------
+void start(Page* first) {
+    g_first = first;
+    config::bind("menu.key", &g_menuKey, 1, 254);
+    config::bind("menu.x", &g_x, 0.f, 1.f - kWidth);
+    config::bind("menu.y", &g_y, 0.f, 0.4f);
+    config::bind("menu.block_keyboard", &g_blockKeys);
+}
+
+bool isOpen() { return g_open; }
+void refresh() { g_refill = true; }
+bool askingKey() { return bool(g_askDone); }
+
+void askKey(const std::string& what, std::function<void(int)> done) {
+    g_askWhat = what;
+    g_askDone = std::move(done);
+}
+
+void key(DWORD code, bool down, bool repeat) {
+    if (code == VK_GAMEPAD_RIGHT_SHOULDER) g_shoulder = down;
+    if (!down) {
+        if (int(code) == g_heldKey) g_heldKey = 0;
+        return;
+    }
+    if (repeat) return;  // frame() makes its own repeats, the same for keyboard and pad
+    if (g_askDone) {
+        if (isPad(code)) return;
+        const auto done = std::move(g_askDone);
+        g_askDone = nullptr;
+        done(code == VK_ESCAPE ? 0 : int(code));
+        return;
+    }
+    if (int(code) == g_menuKey || (code == VK_GAMEPAD_DPAD_LEFT && g_shoulder)) {
+        g_queue.push_back(Nav::Toggle);
+        return;
+    }
+    Nav nav;
+    if (!g_open || !navOf(code, &nav)) return;
+    g_queue.push_back(nav);
+    if (nav != Nav::Pick && nav != Nav::Back) {
+        g_heldKey = int(code);
+        g_heldNav = nav;
+        g_heldNext = seconds() + 0.35;
+    }
+}
+
+void frame(double now) {
+    // A key let go while another window was in front never says so: the keyboard is asked directly.
+    if (g_heldKey && !isPad(DWORD(g_heldKey)) && !(GetAsyncKeyState(g_heldKey) & 0x8000)) g_heldKey = 0;
+    if (g_heldKey && now >= g_heldNext) {
+        g_queue.push_back(g_heldNav);
+        g_heldNext = now + 0.07;
+    }
+    while (!g_queue.empty()) {
+        const Nav nav = g_queue.front();
+        g_queue.pop_front();
+        act(nav);
+    }
+    if (!g_open) return;
+    if (g_refill) show(*g_path.back());
+    g_refill = false;
+    keepKeysFromGame();
+    draw();
+}
+
+std::string keyName(int code) {
+    if (!code) return "None";
+    if (code >= VK_F1 && code <= VK_F24) return format("F%d", code - VK_F1 + 1);
+    UINT scan = MapVirtualKeyW(UINT(code), MAPVK_VK_TO_VSC) << 16;
+    switch (code) {  // these share their scan code with the number pad; bit 24 tells them apart
+        case VK_INSERT: case VK_DELETE: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+        case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_DIVIDE: scan |= 1u << 24; break;
+        default: break;
+    }
+    wchar_t wide[64];
+    char text[128];
+    const int n = GetKeyNameTextW(LONG(scan), wide, 64);
+    const int m = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, wide, n, text, sizeof text, nullptr, nullptr) : 0;
+    return m > 0 ? std::string(text, size_t(m)) : format("Key %d", code);
+}
+
+void fillSettings(Page& page) {
+    page.button("Menu Key", "Opens and closes the menu. On a pad it is RB + D-pad Left.", [] {
+        askKey("the menu", [](int code) {
+            Nav nav;
+            if (!code) return;
+            if (navOf(DWORD(code), &nav)) return say("The menu itself uses that key");
+            g_menuKey = code;
+        });
+    }).value = [] { return keyName(g_menuKey); };
+    page.number("Left to Right", &g_x, 0.f, 1.f - kWidth, 0.01f, "%.2f", "Moves the menu across the screen.");
+    page.number("Top to Bottom", &g_y, 0.f, 0.4f, 0.01f, "%.2f", "Moves the menu up and down.");
+    page.toggle("Keep Keys From Game", &g_blockKeys, "With an older ViceHook the game gets no keyboard at all while the menu is "
+                "open. Off: you can drive with it open, but the arrows also reach the game.");
+}
+
+}  // namespace menu

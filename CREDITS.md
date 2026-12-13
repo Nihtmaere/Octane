@@ -1,0 +1,12 @@
+# Credits
+
+Octane is by Nihtmaere. It is built on tools made for building on, and on facts other people found and published:
+
+- **ViceHook** by Ethan Aldrich (MIT, https://github.com/0x000NULL/vicehook): the script hook Octane runs on. `sdk/inc` is its SDK,
+  from commit 39a09cc; its licence is `sdk/LICENSE`. How its menu calls some natives was used as a reference.
+- **GTA VI NativeDB** from ScriptHook VI (CC BY 4.0, https://github.com/modpapi/scripthook-vi): the names in `sdk/inc/natives.h`, which
+  ViceHook turned into C++. Licence: `sdk/LICENSE-nativedb`.
+- **worldsmith by worldsmithh** (https://github.com/worldsmithh/WorldSmithTrainerVI) and **gta6master** by oakboat
+  (https://github.com/oakboat/gta6master): what the natives behind the profile and relationship locks mean. None of their code is used.
+
+Octane 1.x was based on Kerosene by ACDevkit. This version contains none of its code.

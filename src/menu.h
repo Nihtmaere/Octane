@@ -1,0 +1,52 @@
+// Octane - the menu. A Page has a title and a function that fills in its rows; it runs each time the page is shown, so rows
+// always match the game. Rows point at the feature's own variables, and the menu knows nothing about the features.
+#pragma once
+#include "common.h"
+
+#include <functional>
+#include <vector>
+
+namespace menu {
+
+struct Page;
+
+struct Row {
+    std::string label, help;
+    std::function<void()> pick;              // Enter / A
+    std::function<void(int)> turn;           // Left (-1) and Right (+1)
+    std::function<std::string()> value;      // the text on the right
+    Page* target = nullptr;                  // the page it opens
+    bool* toggle = nullptr;
+    bool quiet = false;                      // text only: the cursor skips it
+};
+
+struct Page {
+    std::string title;
+    std::function<void(Page&)> fill;
+    std::vector<Row> rows;
+    int cursor = 0, top = 0;
+
+    Row& button(const std::string& label, const std::string& help, std::function<void()> run);
+    Row& toggle(const std::string& label, bool* on, const std::string& help);
+    Row& choice(const std::string& label, int* index, std::vector<std::string> names, const std::string& help);
+    Row& number(const std::string& label, float* value, float low, float high, float step, const char* pattern,
+                const std::string& help);
+    Row& open(const std::string& label, Page* page, const std::string& help);
+    Row& text(const std::string& label, std::function<std::string()> value = {});
+
+private:
+    Row& add(const std::string& label, const std::string& help);
+};
+
+void start(Page* first);                     // before config::load: binds the menu's own settings
+void key(DWORD code, bool down, bool repeat);
+void frame(double now);                      // once a frame, on the script fiber
+bool isOpen();
+void refresh();                              // fill the shown page again before the next frame
+void fillSettings(Page& page);               // the rows of the Settings page
+std::string keyName(int code);
+// Shows "press a key" and hands the next one over (0: cancelled with Escape).
+void askKey(const std::string& what, std::function<void(int)> done);
+bool askingKey();
+
+}  // namespace menu
