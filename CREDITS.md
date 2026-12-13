@@ -14,6 +14,7 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   flags name (found by lemonteaau), and the native that clears the immobilizer (found by Gamen0ut),
   and how many weapons of a kind a character can carry and what takes one away (with letilav0/VISE and KillianG/gta6-cheat-menu),
   and where the game lists the parts that fit a vehicle (found by menyoo-dx12, MIT, and Gamen0ut), the names of the part slots and the trackers.
+  `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
 - **Wine's** `gameinput.idl`: the order of the functions in Microsoft's GameInput interface.
 
 Octane 1.x was based on Kerosene by ACDevkit. This version contains none of its code.

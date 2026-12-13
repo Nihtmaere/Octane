@@ -5,7 +5,11 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <deque>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 
 #ifdef OCTANE_TEST
@@ -22,13 +26,14 @@ const char* const kTitles[kSections] = {"Paint", "Body", "Wheels", "Performance"
 
 // `slot` is where the part goes (the game's hash of the slot's name). With a fixed list the choices are those; without one they are
 // what the game says fits this vehicle.
+constexpr uint32_t kTracker = 0x8C570222, kLivery = 0x805D8F10;
 struct Choice { Section section; const char* name; uint32_t slot; const Part* list; int count; };
 #define LIST(a) a, int(sizeof a / sizeof *a)
 const Choice kChoices[] = {
     {kPaintWork, "Main Color", 0x6111A819, LIST(kPaint1)},
     {kPaintWork, "Second Color", 0x0EE0D415, LIST(kPaint2)},
     {kPaintWork, "Third Color", 0xAF7C31EC, LIST(kPaint3)},
-    {kPaintWork, "Livery", 0x805D8F10, nullptr, 0},
+    {kPaintWork, "Livery", kLivery, nullptr, 0},
     {kBody, "Front Bumper", 0xE7A4B1F5, nullptr, 0},
     {kBody, "Rear Bumper", 0x8D48FD33, nullptr, 0},
     {kBody, "Side Skirts", 0xA0E3AB7F, nullptr, 0},
@@ -57,7 +62,6 @@ const Choice kChoices[] = {
 constexpr int kCount = int(sizeof kChoices / sizeof *kChoices);
 const Choice kRimChoice = {kWheels, "Rims", 0x5FBD8E4D, LIST(kRims)};
 constexpr int kRimRow = kCount;  // its place in Car::changed
-constexpr uint32_t kTracker = 0x8C570222;
 
 // What one row did to the vehicle, so that its first choice can undo just that.
 struct Change { Ids added, removed; int now = -1; };
@@ -108,6 +112,43 @@ Ids fitting(const Vehicle& v, uint32_t slot) {
 #endif
 }
 
+// Octane\parts.txt: names of parts, and which ones each model comes with. Read once, when the shop is first used.
+struct Book {
+    std::map<uint32_t, std::string> names;
+    std::map<uint64_t, std::string> models;  // the model's key -> its parts, still as text
+};
+const Book& book() {
+    static const Book s_book = [] {
+        Book b;
+        std::ifstream in(std::filesystem::path(hook::folder() + L"Octane\\parts.txt"), std::ios::binary);
+        for (std::string line; std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t cut = line.find('|', 2);
+            if (cut == std::string::npos || line[1] != '|') continue;
+            const std::string key = line.substr(2, cut - 2), rest = line.substr(cut + 1);
+            if (line[0] == 'P') b.names[uint32_t(std::strtoul(key.c_str(), nullptr, 16))] = rest;
+            if (line[0] == 'M') b.models[spawner::modelKey(key.c_str())] = rest;
+        }
+        note(format("shop: parts.txt has %d names and %d models", int(b.names.size()), int(b.models.size())));
+        return b;
+    }();
+    return s_book;
+}
+
+// The parts the vehicle's own versions come with.
+Ids ownParts(const Vehicle& v) {
+    Ids out;
+    const auto it = book().models.find(vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v));  // the whole key: the SDK's list cuts it to 32 bits
+    if (it == book().models.end()) return out;
+    for (const char* p = it->second.c_str(); *p;) {
+        char* end = nullptr;
+        out.push_back(uint32_t(std::strtoul(p, &end, 16)));
+        if (end == p) break;
+        p = *end == ',' ? end + 1 : end;
+    }
+    return out;
+}
+
 Car* carOf(const Vehicle& v) {
     for (Car& c : g_cars) if (c.v == v) return &c;
     if (g_cars.size() == 6) g_cars.pop_front();
@@ -116,7 +157,12 @@ Car* carOf(const Vehicle& v) {
     std::string counts;
     for (int i = 0; i < kCount; ++i) {
         if (kChoices[i].list) continue;
-        c.fits[i] = fitting(v, kChoices[i].slot);
+        Ids& fits = c.fits[i] = fitting(v, kChoices[i].slot);
+        if (kChoices[i].slot == kLivery) {  // the game puts every livery on every vehicle: only the model's own are offered
+            const Ids own = ownParts(v);
+            counts += format(" %d liveries in all,", int(fits.size()));
+            fits.erase(std::remove_if(fits.begin(), fits.end(), [&](uint32_t id) { return !has(own, id); }), fits.end());
+        }
         counts += format(" %s %d,", kChoices[i].name, int(c.fits[i].size()));
     }
     note(format("shop: %d parts on it; fitting:", int(c.original.size())) + counts);
@@ -138,7 +184,8 @@ std::string nameOf(Car& c, int row, int i) {
     if (choice(row).list) return choice(row).list[i].name;
     const uint32_t id = idOf(c, row, i);
     for (const Part& p : kNamed) if (p.id == id) return p.name;
-    return format("%d", i + 1);
+    const auto it = book().names.find(id);
+    return it != book().names.end() ? it->second : format("%d", i + 1);
 }
 
 // The choice picked here; -1 is what the vehicle came with.

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -77,6 +78,8 @@ float g_health[3] = {1, 0.9f, 0.8f};  // the car's engine, body and tank
 uint32_t g_carProofs = 0x100;
 VhPad g_padNow{};
 bool g_padOn = false;
+bool g_visible = true;
+int g_moves = 0;
 Vector3 g_look, g_eye, g_camAt, g_camTo;
 bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
@@ -114,6 +117,8 @@ void world() {
     n[0x1C4136B3954D6E71ull] = [](const Cells& a, uint64_t*) { g_health[2] = arg<float>(a, 2); };
     n[0x05EF7715930F2528ull] = [](const Cells&, uint64_t* r) { r[0] = g_carProofs; };
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
+    n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
+    n[0x6DEF2C9A2589560Cull] = [](const Cells&, uint64_t* r) { r[0] = spawner::modelKey("vstr"); };
     n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
     n[0xD81D29F467466460ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
     n[0x89B028FBEAC52BA8ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] == 7; };
@@ -126,7 +131,7 @@ void world() {
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
     n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
     n[0x6C660BB25792A0F9ull] = [](const Cells&, uint64_t* r) { give(r, g_pos); };
-    n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) { g_pos = arg<Vector3>(a, 2); };
+    n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) { ++g_moves; g_pos = arg<Vector3>(a, 2); };
     n[0x3954A11BDFD4E440ull] = [](const Cells&, uint64_t* r) { r[0] = g_waypoint; };
     n[0x3C0878C4D64CF2F8ull] = [](const Cells&, uint64_t* r) { give(r, game::vec(500, 600, 0)); };
     n[0xAD4630A3414E9FF6ull] = [](const Cells&, uint64_t* r) { r[0] = g_loaded; };
@@ -297,6 +302,7 @@ int watchPad() {
 
 std::vector<uint32_t> testFitting(uint32_t slot) {
     if (slot == 0x659DA09B) return {11, 12, 13};
+    if (slot == 0x805D8F10) return {0x31, 0x32, 0x33, 0x34, 0x35};
     if (slot == 0x1324C9DA) return {0x13910C13, 0x1D07C02C, 0x83FD8E1A};
     return {};
 }
@@ -305,6 +311,8 @@ int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "pad")) return watchPad();
     const bool pictures = argc > 1;
     DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
+    CreateDirectoryW((hook::folder() + L"Octane").c_str(), nullptr);
+    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
     const uint32_t jason = joaat("jason");
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
     g_score[jason] = -26;
@@ -404,7 +412,10 @@ int main(int argc, char** argv) {
     tap(VK_RETURN);
     check(drawn("Paint") && drawn("Remove Tracker"), "the Mod Shop");
     tap(VK_RETURN);
-    check(drawn("Main Color") && !drawn("Livery"), "a slot without choices isn't shown");
+    check(drawn("Main Color") && drawn("Livery"), "Paint");
+    tap(VK_UP); tap(VK_RETURN);
+    check(drawn("Twin Stripe") && drawn("2") && !drawn("3"), "only the model's own liveries, named where the game has a name");
+    tap(VK_BACK); tap(VK_DOWN);
     tap(VK_RIGHT); tap(VK_RIGHT);
     if (pictures) picture("paint");
     check(sorted() == Ids{1, 31, 32, 0x8BC8BE8D} && drawn("< Mahogany >"), "Right twice: the second color");
@@ -412,6 +423,7 @@ int main(int argc, char** argv) {
     check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "back to stock puts both layers back");
     tap(VK_RIGHT);
     tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("Hood") && !drawn("Spoiler"), "a slot without choices isn't shown");
     tap(VK_LEFT);
     check(said("Hood: that one doesn't go on this vehicle") && drawn("< Stock >"), "a part that doesn't go on is said");
     tap(VK_RETURN);
@@ -505,7 +517,10 @@ int main(int argc, char** argv) {
     g_look = game::vec(0, 0, kQuarter);  // facing west, in radians, from 4 m behind
     g_eye = game::vec(g_pos.x + 4, g_pos.y, g_pos.z + 0.5f);
     tap(VK_PRIOR); frames(2);
-    check(g_frozen, "Page Up: Noclip on");
+    check(g_frozen && !g_visible, "Page Up: Noclip on, and you are hidden");
+    const int moves = g_moves;
+    frames(30);
+    check(g_moves == moves, "hanging still moves nothing");
     check(flyTo(-1, 0, 0), "forward goes where the camera looks: west");
     g_look = game::vec(0.7853982f, 0, -kQuarter);
     check(flyTo(0.7071f, 0, 0.7071f), "east and half up");
@@ -524,7 +539,7 @@ int main(int argc, char** argv) {
     check(gameSees().buttons == 0 && gameSees().leftX == 0 && gameSees().rightX == 0, "while flying the game gets nothing from the pad");
     g_held = {};
     tap(VK_PRIOR); frames(2);
-    check(!g_frozen && !g_camOn, "and off, with the game's camera back");
+    check(!g_frozen && !g_camOn && g_visible, "and off, with the game's camera back");
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

@@ -15,6 +15,9 @@ bool g_on = false;
 bool g_floating = false;        // saved: a reload in the middle must not leave you frozen
 int g_key = VK_PRIOR;           // Page Up
 float g_speed = 20.f;           // metres a second
+enum { kHidden, kSeeThrough, kNormal };
+int g_look = kHidden;           // how you are drawn meanwhile: moving a character about this way is heavy work for the game
+int g_shown = kNormal;          // how you are drawn now
 Entity g_body;
 Vector3 g_at, g_velocity;
 double g_last = 0, g_again = 0;
@@ -78,8 +81,34 @@ void setFloating(const Entity& e, bool on) {
     ENTITY::SET_ENTITY_COLLISION(e, !on, !on, FALSE);
 }
 
+void draw(const Entity& e, int look) {
+    if (look == kSeeThrough) ENTITY::SET_ENTITY_ALPHA(e, 60, FALSE);
+    else ENTITY::RESET_ENTITY_ALPHA(e);
+    ENTITY::SET_ENTITY_VISIBLE(e, look != kHidden);
+}
+
+// You, and the vehicle you fly in.
+void drawAll(int look) {
+    const Ped me = game::me();
+    if (g_body.valid() && ENTITY::DOES_ENTITY_EXIST(g_body)) draw(g_body, look);
+    if (me.valid() && me != g_body) draw(me, look);
+    g_shown = look;
+}
+
+// How smoothly the game runs, with Noclip and without, for the log.
+struct Pace {
+    int frames = 0;
+    double time = 0, worst = 0;
+    void add(double dt) { ++frames, time += dt, worst = std::max(worst, dt); }
+    std::string text() const { return format("%.0f frames a second, slowest %.0f ms", time > 0 ? frames / time : 0., worst * 1000); }
+} g_before, g_flying;
+
 void release() {
     stopOrbit();
+    if (g_body.valid()) {
+        if (g_shown != kNormal) drawAll(kNormal);
+        note("noclip: off, " + g_flying.text());
+    }
     if (g_body.valid() && ENTITY::DOES_ENTITY_EXIST(g_body)) setFloating(g_body, false);
     g_body = Entity{};
     g_floating = false;
@@ -91,6 +120,7 @@ void start() {
     config::bind("noclip.key", &g_key, 0, 254);
     config::bind("noclip.speed", &g_speed, 5.f, 200.f);
     config::bind("noclip.floating", &g_floating);
+    config::bind("noclip.look", &g_look, kHidden, kNormal);
 }
 
 void row(menu::Page& page) {
@@ -100,6 +130,8 @@ void row(menu::Page& page) {
         p.toggle("Noclip", &g_on, "Look where you want to go and push forward. Pad: left stick to fly, right stick to look, R2 up, L2 "
                  "down, hold cross (A) to go faster. Keyboard: W A S D, Space up, Ctrl down, Shift faster.");
         p.number("Speed", &g_speed, 5.f, 200.f, 5.f, "%.0f m/s", "How fast you fly. Faster is four times this.");
+        p.choice("You Look", &g_look, {"Hidden", "See-through", "Normal"}, "How you and your vehicle are drawn while you fly. Hidden is the "
+                 "lightest for the game.");
         p.button("Key", "Switches Noclip on and off without the menu.", [] {
             menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
         }).value = [] { return menu::keyName(g_key); };
@@ -114,9 +146,16 @@ bool key(DWORD code) {
 }
 
 void tick(double time) {
+    static double s_frame = 0;
+    const double frame = s_frame > 0 ? time - s_frame : 0;
+    s_frame = time;
+    if (frame > 0) (g_body.valid() ? g_flying : g_before).add(frame);
+    if (!g_body.valid() && g_before.time > 10) g_before = Pace{};
     const Entity body = game::mover();
     if (g_floating && !g_on && !g_body.valid()) {  // left over from before a reload
         setFloating(body, false);
+        draw(body, kNormal);
+        draw(game::me(), kNormal);
         CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);  // our camera may have been left behind as well
         g_floating = false;
     }
@@ -128,6 +167,8 @@ void tick(double time) {
         release();
         if (!body.valid()) return;
         g_body = body;
+        note("noclip: on, before it " + g_before.text());
+        g_flying = g_before = Pace{};
         g_at = game::position(body);
         g_velocity = Vector3{};
         g_floating = true;
@@ -138,6 +179,7 @@ void tick(double time) {
         setFloating(body, true);
         g_again = time + 0.5;
     }
+    if (g_look != g_shown) drawAll(g_look);
     const float dt = float(std::min(0.1, time - g_last));
     g_last = time;
 
@@ -172,12 +214,20 @@ void tick(double time) {
     g_velocity.x += ((front.x * ahead + std::cos(yaw) * side) * speed - g_velocity.x) * ease;
     g_velocity.y += ((front.y * ahead + std::sin(yaw) * side) * speed - g_velocity.y) * ease;
     g_velocity.z += ((front.z * ahead + up) * speed - g_velocity.z) * ease;
-    g_at.x += g_velocity.x * dt;
-    g_at.y += g_velocity.y * dt;
-    g_at.z += g_velocity.z * dt;
-    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(body, g_at, FALSE, FALSE, FALSE, -1.f);
-    ENTITY::SET_ENTITY_ROTATION(body, game::vec(0, 0, yaw), 2, TRUE);  // upright, facing where you look
-    if (g_orbit.cam) {
+    // Nothing is told twice: hanging still costs the game nothing.
+    const bool moving = std::fabs(g_velocity.x) + std::fabs(g_velocity.y) + std::fabs(g_velocity.z) > 0.02f;
+    static float s_yaw = 0, s_pitch = 0;
+    static Entity s_told;
+    const bool first = s_told != body, turned = first || std::fabs(yaw - s_yaw) + std::fabs(pitch - s_pitch) > 0.0005f;
+    if (moving || first) {
+        g_at.x += g_velocity.x * dt;
+        g_at.y += g_velocity.y * dt;
+        g_at.z += g_velocity.z * dt;
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(body, g_at, FALSE, FALSE, FALSE, -1.f);
+    }
+    if (turned) ENTITY::SET_ENTITY_ROTATION(body, game::vec(0, 0, yaw), 2, TRUE);  // upright, facing where you look
+    if (turned) s_yaw = yaw, s_pitch = pitch, s_told = body;
+    if (g_orbit.cam && (moving || turned)) {
         CAM::SET_CAM_COORD(g_orbit.cam, eyeOfOrbit(), FALSE);
         CAM::POINT_CAM_AT_COORD(g_orbit.cam, focus());
     }
