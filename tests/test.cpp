@@ -1,6 +1,7 @@
 // The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
 // the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
 #include "../src/common.h"
+#include "../src/pad.h"
 
 #include <cstdio>
 #include <cstring>
@@ -109,6 +110,18 @@ void picture(const char* name) {  // only when asked: octane_test pictures
     for (const std::string& s : g_strokes) out << s << '\n';
 }
 
+void pads() {
+    uint8_t r[78] = {0x31, 0, 128, 0, 128, 128, 10, 200, 0, 0x06, 0x02};  // DualSense over Bluetooth: R1 and D-pad Left
+    VhPad p{};
+    check(pad::decode(r, 78, true, &p) && p.buttons == 0x0204 && p.thumbLY > 32000 && p.rightTrigger == 200, "DualSense, Bluetooth");
+    uint8_t u[64] = {0x01, 128, 128, 255, 128, 0, 0, 0, 0x28, 0x20};      // over USB: cross and options
+    check(pad::decode(u, 64, true, &p) && p.buttons == 0x1010 && p.thumbRX > 32000, "DualSense, USB");
+    uint8_t d[64] = {0x01, 128, 128, 128, 128, 0x42, 0x01, 0, 9, 0};      // DualShock 4: circle, D-pad Right and L1
+    check(pad::decode(d, 64, false, &p) && p.buttons == 0x2108 && p.leftTrigger == 9, "DualShock 4");
+    uint8_t other[64] = {0x05};
+    check(!pad::decode(other, 64, true, &p), "another report is left alone");
+}
+
 std::string settings() {
     std::ifstream f((hook::folder() + L"Octane\\settings.ini").c_str(), std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(f), {});
@@ -144,7 +157,25 @@ uint32_t getHookVersion() { return 0x000900; }
 void logLine(const char*) {}
 }
 
-int main(int argc, char**) {
+// octane_test pad: what the connected PlayStation pad says, for a few seconds. Needs a real pad, so it isn't one of the tests.
+int watchPad() {
+    int seen = 0;
+    for (int i = 0; i < 180; ++i) {
+        g_testClock += 1.0 / 60;
+        pad::tick(g_testClock, [](DWORD, bool) {});
+        VhPad p;
+        if (pad::state(&p) && ++seen % 45 == 1)
+            std::printf("buttons %04X  left %d %d  right %d %d  triggers %d %d\n", p.buttons, p.thumbLX, p.thumbLY, p.thumbRX, p.thumbRY,
+                        p.leftTrigger, p.rightTrigger);
+        Sleep(16);
+    }
+    pad::close();
+    std::printf("%d of 180 frames with a pad\n", seen);
+    return seen ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && !std::strcmp(argv[1], "pad")) return watchPad();
     const bool pictures = argc > 1;
     DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
     const uint32_t jason = joaat("jason");
@@ -156,7 +187,9 @@ int main(int argc, char**) {
     g_host = ConvertThreadToFiber(nullptr);
     g_fiber = CreateFiber(1 << 20, fiberMain, nullptr);
     frames(5);
+    check(said("Octane is ready: F12 or R1 / RB + D-pad Left"), "it says that it runs and how the menu opens");
     check(g_drawn.empty(), "nothing is drawn while the menu is closed");
+    pads();
 
     tap(VK_F12);
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");

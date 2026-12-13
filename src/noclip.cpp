@@ -1,5 +1,6 @@
 // Octane - Noclip: you, or the vehicle you're in, float through everything in the direction the camera looks.
 #include "features.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,7 +67,7 @@ bool key(DWORD code) {
     return true;
 }
 
-void tick(double now) {
+void tick(double time) {
     const Entity body = game::mover();
     if (g_floating && !g_on && !g_body.valid()) {  // left over from before a reload
         setFloating(body, false);
@@ -82,11 +83,11 @@ void tick(double now) {
         g_body = body;
         g_at = game::position(body);
         g_floating = true;
-        g_last = now;
+        g_last = time;
         setFloating(body, true);
     }
-    const float dt = float(std::min(0.1, now - g_last));
-    g_last = now;
+    const float dt = float(std::min(0.1, time - g_last));
+    g_last = time;
 
     float ahead = 0, side = 0, up = 0, speed = g_speed;
     if (gameInFront()) {
@@ -94,11 +95,11 @@ void tick(double now) {
         side = float(held('D')) - float(held('A'));
         up = float(held(VK_SPACE)) - float(held(VK_CONTROL));
         if (held(VK_SHIFT)) speed *= 4;
-        VhPad pad{};
-        if (hook::pad(&pad)) {
-            ahead = std::clamp(ahead + stick(pad.thumbLY), -1.f, 1.f);
-            side = std::clamp(side + stick(pad.thumbLX), -1.f, 1.f);
-            up = std::clamp(up + float(pad.rightTrigger - pad.leftTrigger) / 255.f, -1.f, 1.f);
+        VhPad now{};
+        if (pad::state(&now)) {
+            ahead = std::clamp(ahead + stick(now.thumbLY), -1.f, 1.f);
+            side = std::clamp(side + stick(now.thumbLX), -1.f, 1.f);
+            up = std::clamp(up + float(now.rightTrigger - now.leftTrigger) / 255.f, -1.f, 1.f);
         }
     }
     const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2);

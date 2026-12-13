@@ -68,6 +68,9 @@ void move(Page& p, int by) {
 }
 
 void setOpen(bool open) {
+    static bool s_noted = false;
+    if (open && !s_noted) note("menu opened");  // once: enough to know the keys arrive
+    s_noted = s_noted || open;
     g_open = open;
     g_heldKey = 0;
     if (!open) return;
@@ -325,8 +328,10 @@ std::string keyName(int code) {
     return m > 0 ? std::string(text, size_t(m)) : format("Key %d", code);
 }
 
+std::string openKeys() { return keyName(g_menuKey) + " or R1 / RB + D-pad Left"; }
+
 void fillSettings(Page& page) {
-    page.button("Menu Key", "Opens and closes the menu. On a pad it is RB + D-pad Left.", [] {
+    page.button("Menu Key", "Opens and closes the menu. On a pad it is R1 (RB) + D-pad Left.", [] {
         askKey("the menu", [](int code) {
             Nav nav;
             if (!code) return;

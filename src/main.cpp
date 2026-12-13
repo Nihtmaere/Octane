@@ -1,5 +1,6 @@
 // Octane - a trainer for GTA VI story mode, on ViceHook. This file joins the parts and runs them once a frame.
 #include "features.h"
+#include "pad.h"
 #include "version.h"
 
 namespace {
@@ -28,6 +29,8 @@ void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
+void onPad(DWORD code, bool down) { menu::key(code, down, false); }
+
 void script() {
     const uint32_t hook = getHookVersion();
     note(format("Octane %s on ViceHook %u.%u.%u, game build %u", OCTANE_VERSION, hook >> 16, (hook >> 8) & 255, hook & 255,
@@ -42,9 +45,13 @@ void script() {
     vehicle::start();
     story::start();
     config::load();
+    bool greeted = false;
     for (;;) {
         const double now = seconds();
         if (game::me().valid()) {
+            if (!greeted) say("Octane is ready: " + menu::openKeys());
+            greeted = true;
+            pad::tick(now, onPad);
             menu::frame(now);
             player::tick(now);
             noclip::tick(now);
@@ -65,6 +72,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         keyboardHandlerRegister(onKey);
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);
+        pad::close();
         scriptUnregister(module);
     }
     return TRUE;

@@ -45,6 +45,7 @@ bool isOpen();
 void refresh();                              // fill the shown page again before the next frame
 void fillSettings(Page& page);               // the rows of the Settings page
 std::string keyName(int code);
+std::string openKeys();                      // how the menu opens, for the greeting
 // Shows "press a key" and hands the next one over (0: cancelled with Escape).
 void askKey(const std::string& what, std::function<void(int)> done);
 bool askingKey();
