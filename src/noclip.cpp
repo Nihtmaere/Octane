@@ -20,6 +20,51 @@ Vector3 g_at, g_velocity;
 double g_last = 0, g_again = 0;
 float g_unit = 1.f;             // what turns the camera's angles into radians: this game gives radians already
 
+// Our own camera, circling you. The game's one stays behind you while you are moved around, so the right stick can't turn it; as
+// soon as you push that stick, this one takes over until Noclip ends.
+struct Orbit {
+    int cam = 0;
+    bool failed = false;
+    float yaw = 0, pitch = 0, distance = 4, height = 0.6f;
+} g_orbit;
+
+Vector3 facing(float yaw, float pitch) {
+    return game::vec(-std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch));
+}
+
+Vector3 focus() { return game::vec(g_at.x, g_at.y, g_at.z + g_orbit.height); }
+Vector3 eyeOfOrbit() {
+    const Vector3 f = facing(g_orbit.yaw, g_orbit.pitch), at = focus();
+    return game::vec(at.x - f.x * g_orbit.distance, at.y - f.y * g_orbit.distance, at.z - f.z * g_orbit.distance);
+}
+
+void stopOrbit() {
+    if (!g_orbit.cam) return;
+    CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    CAM::DESTROY_CAM(g_orbit.cam, FALSE);
+    g_orbit.cam = 0;
+}
+
+void startOrbit() {
+    const bool car = game::myVehicle().valid();
+    const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2), eye = CAM::GET_GAMEPLAY_CAM_COORD();
+    const float dx = eye.x - g_at.x, dy = eye.y - g_at.y, dz = eye.z - g_at.z;
+    g_orbit.yaw = look.z * g_unit;
+    g_orbit.pitch = std::clamp(look.x * g_unit, -1.4f, 1.4f);
+    g_orbit.height = car ? 1.2f : 0.6f;
+    g_orbit.distance = std::clamp(std::sqrt(dx * dx + dy * dy + dz * dz), car ? 7.f : 3.5f, 30.f);  // planes are seen from further away
+    g_orbit.cam = CAM::CREATE_CAMERA_WITH_PARAMS(joaat("DEFAULT_SCRIPTED_CAMERA"), eyeOfOrbit(), Vector3{}, 50.f, TRUE, 2);
+    if (!CAM::DOES_CAM_EXIST(g_orbit.cam)) {
+        g_orbit.cam = 0;
+        g_orbit.failed = true;
+        return note("noclip: the game made no camera for the right stick");
+    }
+    CAM::POINT_CAM_AT_COORD(g_orbit.cam, focus());
+    CAM::SET_CAM_ACTIVE(g_orbit.cam, TRUE);
+    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+    note("noclip: the right stick has the camera");
+}
+
 // Even across the whole stick, and gentle near the middle.
 void stick(SHORT rawX, SHORT rawY, float* x, float* y) {
     const float sx = float(rawX) / 32767.f, sy = float(rawY) / 32767.f, length = std::sqrt(sx * sx + sy * sy);
@@ -35,6 +80,7 @@ void setFloating(const Entity& e, bool on) {
 }
 
 void release() {
+    stopOrbit();
     if (g_body.valid() && ENTITY::DOES_ENTITY_EXIST(g_body)) setFloating(g_body, false);
     g_body = Entity{};
     g_floating = false;
@@ -65,8 +111,8 @@ void row(menu::Page& page) {
     static menu::Page s_page;
     s_page.title = "Noclip";
     s_page.fill = [](menu::Page& p) {
-        p.toggle("Noclip", &g_on, "Look where you want to go and push forward. Pad: left stick, R2 up, L2 down, hold cross (A) to go "
-                 "faster. Keyboard: W A S D, Space up, Ctrl down, Shift faster.");
+        p.toggle("Noclip", &g_on, "Look where you want to go and push forward. Pad: left stick to fly, right stick to look, R2 up, L2 "
+                 "down, hold cross (A) to go faster. Keyboard: W A S D, Space up, Ctrl down, Shift faster.");
         p.number("Speed", &g_speed, 5.f, 200.f, 5.f, "%.0f m/s", "How fast you fly. Faster is four times this.");
         p.button("Key", "Switches Noclip on and off without the menu.", [] {
             menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
@@ -85,6 +131,7 @@ void tick(double time) {
     const Entity body = game::mover();
     if (g_floating && !g_on && !g_body.valid()) {  // left over from before a reload
         setFloating(body, false);
+        CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);  // our camera may have been left behind as well
         g_floating = false;
     }
     if (!g_on) {
@@ -115,27 +162,40 @@ void tick(double time) {
     bool fast = keyDown(VK_SHIFT);
     if (ahead != 0 || side != 0 || up != 0 || fast) blockGameInput(VH_BLOCK_KEYBOARD);
     VhPad now{};
+    float turn = 0, tilt = 0;
     if (pad::state(&now)) {
         stick(now.thumbLX, now.thumbLY, &side, &ahead);
+        stick(now.thumbRX, now.thumbRY, &turn, &tilt);
         up += float(now.rightTrigger - now.leftTrigger) / 255.f;
         fast = fast || (!menu::isOpen() && (now.buttons & 0x1000));  // cross picks while the menu is open
     }
-    guard::hold(guard::kButtons | guard::kTriggers | guard::kMove);
+    if (!g_orbit.cam && !g_orbit.failed && (turn != 0 || tilt != 0)) startOrbit();
+    guard::hold(guard::kButtons | guard::kTriggers | guard::kMove | (g_orbit.cam ? uint32_t(guard::kLook) : 0u));
     ahead = std::clamp(ahead, -1.f, 1.f);
     side = std::clamp(side, -1.f, 1.f);
     up = std::clamp(up, -1.f, 1.f);
 
     const Vector3 look = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    const float yaw = look.z * g_unit, pitch = look.x * g_unit, speed = g_speed * (fast ? 4.f : 1.f);
+    float yaw = look.z * g_unit, pitch = look.x * g_unit;
+    if (g_orbit.cam) {
+        yaw = g_orbit.yaw = std::remainder(g_orbit.yaw - turn * 2.8f * dt, 2 * kPi);
+        pitch = g_orbit.pitch = std::clamp(g_orbit.pitch + tilt * 2.f * dt, -1.4f, 1.4f);
+    }
+    const Vector3 front = facing(yaw, pitch);
+    const float speed = g_speed * (fast ? 4.f : 1.f);
     const float ease = std::min(1.f, dt * 10.f);  // a short start and stop instead of a jerk
-    g_velocity.x += ((-std::sin(yaw) * std::cos(pitch) * ahead + std::cos(yaw) * side) * speed - g_velocity.x) * ease;
-    g_velocity.y += ((std::cos(yaw) * std::cos(pitch) * ahead + std::sin(yaw) * side) * speed - g_velocity.y) * ease;
-    g_velocity.z += ((std::sin(pitch) * ahead + up) * speed - g_velocity.z) * ease;
+    g_velocity.x += ((front.x * ahead + std::cos(yaw) * side) * speed - g_velocity.x) * ease;
+    g_velocity.y += ((front.y * ahead + std::sin(yaw) * side) * speed - g_velocity.y) * ease;
+    g_velocity.z += ((front.z * ahead + up) * speed - g_velocity.z) * ease;
     g_at.x += g_velocity.x * dt;
     g_at.y += g_velocity.y * dt;
     g_at.z += g_velocity.z * dt;
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(body, g_at, FALSE, FALSE, FALSE, -1.f);
     ENTITY::SET_ENTITY_ROTATION(body, game::vec(0, 0, yaw), 2, TRUE);  // upright, facing where you look
+    if (g_orbit.cam) {
+        CAM::SET_CAM_COORD(g_orbit.cam, eyeOfOrbit(), FALSE);
+        CAM::POINT_CAM_AT_COORD(g_orbit.cam, focus());
+    }
 }
 
 }  // namespace noclip

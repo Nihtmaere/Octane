@@ -71,9 +71,12 @@ template <typename T>
 void give(uint64_t* out, const T& v) { std::memcpy(out, &v, sizeof v); }
 
 // ---- the world ---------------------------------------------------------------------------------------------------------------
-float g_health[3] = {1000, 900, 800};  // the car's engine, body and tank
+float g_health[3] = {1, 0.9f, 0.8f};  // the car's engine, body and tank
 uint32_t g_carProofs = 0x100;
-Vector3 g_look, g_eye;
+VhPad g_padNow{};
+bool g_padOn = false;
+Vector3 g_look, g_eye, g_camAt, g_camTo;
+bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_maxStars = 5;
@@ -97,6 +100,11 @@ void world() {
     n[0x05EF7715930F2528ull] = [](const Cells&, uint64_t* r) { r[0] = g_carProofs; };
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
     n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
+    n[0xD81D29F467466460ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
+    n[0x89B028FBEAC52BA8ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] == 7; };
+    n[0x1B6BD1B0CCD7EE98ull] = [](const Cells& a, uint64_t*) { g_camOn = a[0] != 0; };
+    n[0x611B6219061182BEull] = [](const Cells& a, uint64_t*) { g_camAt = arg<Vector3>(a, 1); };
+    n[0xE3C5BF3D6B74C6CBull] = [](const Cells& a, uint64_t*) { g_camTo = arg<Vector3>(a, 1); };
     n[0xF467A691A6ACDFDFull] = [](const Cells&, uint64_t* r) { give(r, g_eye); };
     n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
@@ -146,7 +154,8 @@ void gameImage() {
     dos->e_lfanew = 0x80;
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_image + 0x80);
     nt->Signature = IMAGE_NT_SIGNATURE;
-    nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress = 0x400;
+    nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress = 0x414;  // the blank entry after the real one, as jaxe leaves it
+    nt->OptionalHeader.SizeOfImage = sizeof g_image;
     auto dll = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(g_image + 0x400);
     dll[0].Name = 0x500;
     dll[0].FirstThunk = 0x540;
@@ -184,6 +193,11 @@ std::string settings() {
 }
 
 }  // namespace
+
+bool pad::testState(VhPad* out) {
+    if (g_padOn) *out = g_padNow;
+    return g_padOn;
+}
 
 extern "C" {
 void scriptRegister(HMODULE, void (*main)()) { g_script = main; }
@@ -284,8 +298,8 @@ int main(int argc, char** argv) {
     check(g_fixed == 1, "Repair in a car");
     tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(40);
     check(g_godCar && g_carProofs == 0x1FF, "Unbreakable protects the car");
-    g_health[0] = -200; g_health[1] = 300; frames(1);
-    check(g_health[0] == 1000 && g_health[1] == 900 && g_fixed == 2, "damage that got through is undone at once");
+    g_health[0] = -0.2f; g_health[1] = 0.3f; frames(1);
+    check(g_health[0] == 1 && g_health[1] == 0.9f && g_fixed == 2, "damage that got through is undone at once");
     g_inCar = false; frames(40);
     check(g_godCar, "it stays protected when you get out");
     tap(VK_RETURN); frames(2);
@@ -353,11 +367,22 @@ int main(int argc, char** argv) {
     check(flyTo(-1, 0, 0), "forward goes where the camera looks: west");
     g_look = game::vec(0.7853982f, 0, -kQuarter);
     check(flyTo(0.7071f, 0, 0.7071f), "east and half up");
+    check(!g_camOn, "the game's camera stays until the right stick is used");
+    g_padNow.thumbRX = 32767;  // to the right: from east to south in a good half second
+    g_padOn = true;
+    frames(34);
+    check(g_camOn && g_camAt.y > g_camTo.y + 2 && std::fabs(g_camAt.x - g_camTo.x) < 1, "the right stick turns the camera around you");
+    g_padNow.thumbRX = 0;
+    g_padNow.thumbLY = 32767;
+    const Vector3 before = g_pos;
+    frames(60);
+    check(g_pos.y < before.y - 8, "and forward follows it: south");
+    g_padOn = false;
     g_held = {0x4, 1, 1, 1, 1, 0.5f, 0};
-    check(gameSees().buttons == 0 && gameSees().leftX == 0 && gameSees().rightX == 0.5f, "while flying the pad only turns the camera");
+    check(gameSees().buttons == 0 && gameSees().leftX == 0 && gameSees().rightX == 0, "while flying the game gets nothing from the pad");
     g_held = {};
     tap(VK_PRIOR); frames(2);
-    check(!g_frozen, "and off");
+    check(!g_frozen && !g_camOn, "and off, with the game's camera back");
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

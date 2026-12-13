@@ -11,7 +11,7 @@ struct PadState {
 };
 enum : uint32_t { kMenuButton = 0x1, kB = 0x8, kDpadLeft = 0x100, kRightShoulder = 0x800 };  // GameInput's own bits
 
-enum What : uint32_t { kButtons = 1, kTriggers = 2, kMove = 4 };  // all buttons but Options / Menu; R2 and L2; the left stick
+enum What : uint32_t { kButtons = 1, kTriggers = 2, kMove = 4, kLook = 8 };  // all but Options / Menu; R2 and L2; the sticks
 void hold(uint32_t what);       // for this frame: ask again every frame
 void tick(double now);          // once a frame, last: puts what was asked for into force
 void close();                   // before the plugin is unloaded

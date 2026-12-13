@@ -144,6 +144,9 @@ void tick(double now, void (*key)(DWORD code, bool down)) {
 }
 
 bool state(VhPad* out) {
+#ifdef OCTANE_TEST
+    if (testState(out)) return true;
+#endif
     if (hook::pad(out)) return true;
     if (g_known) *out = g_now;
     return g_known;

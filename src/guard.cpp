@@ -69,30 +69,40 @@ bool put(int place, void* function) {
     return true;
 }
 
-// GameInputCreate as the game itself imports it: that is the emulator's, not Windows' own.
+// GameInputCreate as the game itself imports it: that is the emulator's, not Windows' own. jaxe fills the imports in by itself and
+// leaves Windows an empty list: the directory points at the blank entry that ends the real list, so that one is walked backwards.
 Create createOfGame() {
     const auto base = static_cast<const uint8_t*>(getGameBase());
     if (!canRead(base, sizeof(IMAGE_DOS_HEADER))) return nullptr;
     const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || !canRead(nt, sizeof *nt) || nt->Signature != IMAGE_NT_SIGNATURE) return nullptr;
-    const DWORD imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    const DWORD size = nt->OptionalHeader.SizeOfImage, imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
     auto dll = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + imports);
-    for (; imports && canRead(dll, sizeof *dll) && dll->Name; ++dll) {
-        const char* name = reinterpret_cast<const char*>(base + dll->Name);
-        if (!canRead(name, 16) || lstrcmpiA(name, "GameInput.dll")) continue;
+    auto isEntry = [&](const IMAGE_IMPORT_DESCRIPTOR* d) {
+        return canRead(d, sizeof *d) && d->Name && d->FirstThunk && d->Name < size && d->FirstThunk < size && canRead(base + d->Name, 16);
+    };
+    if (!imports) return nullptr;
+    const int step = isEntry(dll) ? 1 : -1;
+    for (dll += step < 0 ? -1 : 0; isEntry(dll); dll += step) {
+        if (lstrcmpiA(reinterpret_cast<const char*>(base + dll->Name), "GameInput.dll")) continue;
         void* const* slot = reinterpret_cast<void* const*>(base + dll->FirstThunk);  // the game imports this one function
         return canRead(slot, sizeof *slot) && canRun(*slot) ? reinterpret_cast<Create>(*slot) : nullptr;
     }
     return nullptr;
 }
 
+const char* g_why = "";         // for the log, when it can't be done
+
 enum class Found { Yes, NotYet, Never };
 
 Found install() {
     if (!g_input) {
         const Create create = createOfGame();
-        if (!create || FAILED(create(&g_input)) || !g_input) return Found::Never;
+        g_why = "no GameInputCreate among the game's imports";
+        if (!create) return Found::Never;
+        g_why = "GameInputCreate failed";
+        if (FAILED(create(&g_input)) || !g_input) return Found::Never;
     }
     void* reading = nullptr;
     if (FAILED(at<CurrentReading>(g_input, kGetCurrentReading)(g_input, kGamepadKind, nullptr, &reading)) || !reading)
@@ -101,6 +111,7 @@ Found install() {
     bool fits = canRead(table, sizeof(void*) * 25);
     for (int i = 0; fits && i < 25; ++i) fits = canRun(table[i]);
     // The interface is what we take it for only if it says "gamepad" and answers with sticks between -1 and 1.
+    g_why = "its readings are not laid out as expected";
     if (fits) fits = (at<InputKind>(reading, kGetInputKind)(reading) & kGamepadKind) != 0;
     if (fits) {
         uint64_t room[32] = {};
@@ -136,6 +147,7 @@ void filter(PadState* pad, uint32_t what) {
     }
     g_hiddenTriggers = triggers;
     if (what & kMove) pad->leftX = pad->leftY = 0;
+    if (what & kLook) pad->rightX = pad->rightY = 0;
 }
 
 void hold(uint32_t what) { g_next |= what; }
@@ -160,8 +172,7 @@ void tick(double now) {
     if (found == Found::NotYet) return;
     s_since = now;
     s_over = found == Found::Never;
-    note(s_over ? "pad: the game's GameInput wasn't found, so its buttons also reach the game while the menu is open"
-                : "pad: kept from the game while the menu is open (GameInput)");
+    note(s_over ? format("pad: can't be kept from the game: %s", g_why) : "pad: kept from the game while the menu is open (GameInput)");
 }
 
 void close() {

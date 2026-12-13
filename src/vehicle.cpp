@@ -10,7 +10,8 @@ int g_proofs = 0;               // what the game itself had made it proof agains
 
 struct Health {
     float engine = 0, body = 0, tank = 0;
-    bool below(const Health& h) const { return engine < h.engine - 1 || body < h.body - 1 || tank < h.tank - 1; }
+    // The game counts from 0 to 1; a share of the whole works for any scale.
+    bool below(const Health& h) const { return engine < h.engine * 0.995f || body < h.body * 0.995f || tank < h.tank * 0.995f; }
 };
 Health g_best;                  // what it is kept at
 bool g_lost = false;            // it broke all the same: said once in the log
@@ -61,7 +62,7 @@ void protect(const Vehicle& v, bool on) {
 }
 
 void state(const char* what, const Vehicle& v, const Health& h) {
-    note(format("unbreakable: %s, engine %.0f body %.0f tank %.0f, proofs %X, can be damaged %d", what, h.engine, h.body, h.tank,
+    note(format("unbreakable: %s, engine %.2f body %.2f tank %.2f, proofs %X, can be damaged %d", what, h.engine, h.body, h.tank,
                 unsigned(ENTITY::GET_ENTITY_PROOFS(v)), ENTITY::GET_ENTITY_CAN_BE_DAMAGED(v) ? 1 : 0));
 }
 

@@ -9,5 +9,8 @@ bool decode(const uint8_t* report, size_t length, bool dualSense, VhPad* out);
 // Looks for a pad, takes in what it sent since the last frame and tells `key` about every button that changed.
 void tick(double now, void (*key)(DWORD code, bool down));
 bool state(VhPad* out);         // any pad, PlayStation or not, as it is now
+#ifdef OCTANE_TEST
+bool testState(VhPad* out);     // the tests' own pad
+#endif
 void close();                   // before the plugin is unloaded: no read may be left running
 }  // namespace pad
