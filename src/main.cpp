@@ -32,7 +32,7 @@ void script() {
     const uint32_t hook = getHookVersion();
     note(format("Octane %s on ViceHook %u.%u.%u, game build %u", OCTANE_VERSION, hook >> 16, (hook >> 8) & 255, hook & 255,
                 getGameVersion()));
-    g_home.title = "Octane";
+    g_home.title = "Main Menu";
     g_home.fill = fillHome;
     g_settings.title = "Settings";
     g_settings.fill = fillSettings;

@@ -28,7 +28,7 @@ bool g_blockKeys = true;
 // ---- looks: the colours of Octane's own logo ------------------------------------------------------------------------------
 constexpr uint32_t kPurple = 0x7B2CFF, kBlue = 0x1F7BFF, kCyan = 0x19F0FF;
 constexpr uint32_t kBack = 0x0B0B10E6, kHead = 0x0B0B10FA, kWhite = 0xF2F6FFFF, kDim = 0x9AA3B8FF, kFaint = 0xFFFFFF14;
-constexpr float kWidth = 0.235f, kHeadH = 0.085f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f;
+constexpr float kWidth = 0.235f, kHeadH = 0.106f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f;
 constexpr int kRowsShown = 12;
 
 uint32_t mix(uint32_t a, uint32_t b, float t) {

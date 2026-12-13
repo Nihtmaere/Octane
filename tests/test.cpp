@@ -31,12 +31,14 @@ KeyboardHandler g_keys = nullptr;
 void* g_host = nullptr;
 void* g_fiber = nullptr;
 std::vector<std::string> g_drawn, g_said;
+std::vector<std::string> g_strokes;  // this frame's drawing calls, for tools/picture.py
 
 void CALLBACK fiberMain(void*) { g_script(); }
 
 void frames(int n) {
     for (int i = 0; i < n; ++i) {
         g_drawn.clear();
+        g_strokes.clear();
         g_testClock += 1.0 / 60;
         SwitchToFiber(g_fiber);
     }
@@ -102,6 +104,11 @@ void world() {
     n[0xE511D254B392363Dull] = [](const Cells& a, uint64_t*) { g_bondNow = float(int(a[0])); };
 }
 
+void picture(const char* name) {  // only when asked: octane_test pictures
+    std::ofstream out(std::string("build/") + name + ".strokes", std::ios::binary);
+    for (const std::string& s : g_strokes) out << s << '\n';
+}
+
 std::string settings() {
     std::ifstream f((hook::folder() + L"Octane\\settings.ini").c_str(), std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(f), {});
@@ -124,17 +131,21 @@ BOOL nativeExists(uint64_t) { return TRUE; }
 void keyboardHandlerRegister(KeyboardHandler handler) { g_keys = handler; }
 void keyboardHandlerUnregister(KeyboardHandler) {}
 void blockGameInput(uint32_t) {}
-void drawRect(float, float, float, float, uint32_t) {}
-void drawText(const char* text, float, float, float, uint32_t, int) { g_drawn.push_back(text); }
-int createTexture(const char*) { return -1; }
-void drawImage(int, float, float, float, float, float) {}
+void drawRect(float x, float y, float w, float h, uint32_t c) { g_strokes.push_back(format("R\t%f\t%f\t%f\t%f\t%08X", x, y, w, h, c)); }
+void drawText(const char* text, float x, float y, float size, uint32_t c, int align) {
+    g_drawn.push_back(text);
+    g_strokes.push_back(format("T\t%f\t%f\t%f\t%08X\t%d\t%s", x, y, size, c, align, text));
+}
+int createTexture(const char*) { return 1; }
+void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
 void showNotification(const char* text) { g_said.push_back(text); }
 uint32_t getGameVersion() { return 1794606036; }
 uint32_t getHookVersion() { return 0x000900; }
 void logLine(const char*) {}
 }
 
-int main() {
+int main(int argc, char**) {
+    const bool pictures = argc > 1;
     DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
     const uint32_t jason = joaat("jason");
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
@@ -149,6 +160,7 @@ int main() {
 
     tap(VK_F12);
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
+    if (pictures) picture("home");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -161,6 +173,7 @@ int main() {
     check(g_godMe, "God Mode on");
     g_godMe = false; frames(40);
     check(g_godMe, "God Mode is put back when the game takes it off");
+    if (pictures) picture("player");
     frames(90);
     check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
     tap(VK_RETURN); frames(2);
@@ -206,6 +219,7 @@ int main() {
     tap(VK_UP); tap(VK_RETURN); frames(70);
     g_bondNow = 10; frames(70);
     check(g_bondNow == 40, "Lock Relationship too (and the cursor skips the plain texts)");
+    if (pictures) picture("story");
     tap(VK_F12);
     frames(1);
     check(g_drawn.empty(), "F12 closes it");

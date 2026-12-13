@@ -14,6 +14,6 @@ Copy `Octane.asi` and the `Octane` folder beside `ViceHook.dll`. Your settings a
 Octane 1.x or Kerosene: both would change the same things.
 
 `src/main.cpp` joins the parts, `src/features.h` lists the features, `src/menu.h` is the menu. `tests/test.cpp` runs the whole trainer
-without the game. Build: `cmake -S . -B build -A x64`, then `cmake --build build --config Release`.
+without the game. Build: `cmake -S . -B build -A x64`, then `cmake --build build --config Release`; or `tools/build.sh` with Zig.
 
 Who made what: [CREDITS.md](CREDITS.md). Licence: MIT.
