@@ -141,22 +141,19 @@ void start() {
     config::bind("noclip.floating", &g_floating);
 }
 
-void row(menu::Page& page) {
-    static menu::Page s_page;
-    s_page.title = "Noclip";
-    s_page.fill = [](menu::Page& p) {
-        static const char* const kHow[] = {
-            "W A S D to fly, the mouse to look, Space up, Ctrl down, Shift to go faster.",
-            "Left stick to fly, right stick to look, RT up, LT down, hold A to go faster.",
-            "Left stick to fly, right stick to look, R2 up, L2 down, hold cross to go faster.",
-        };
-        p.toggle("Noclip", &g_on, std::string("The camera flies and you follow when you switch it off. ") + kHow[int(menu::input())]);
-        p.number("Speed", &g_speed, 5.f, 200.f, 5.f, "%.0f m/s", "How fast you fly. Faster is four times this.");
-        p.button("Key", "Switches Noclip on and off without the menu.", [] {
-            menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
-        }).value = [] { return menu::keyName(g_key); };
+bool flying() { return g_on; }
+
+void rows(menu::Page& p) {
+    static const char* const kHow[] = {
+        "W A S D to fly, the mouse to look, Space up, Ctrl down, Shift to go faster.",
+        "Left stick to fly, right stick to look, RT up, LT down, hold A to go faster.",
+        "Left stick to fly, right stick to look, R2 up, L2 down, hold cross to go faster.",
     };
-    page.open("Noclip", &s_page, "Fly through walls, on foot or with your vehicle.").value = [] { return std::string(g_on ? "On" : "Off"); };
+    p.toggle("Noclip", &g_on, std::string("The camera flies through walls, and you follow when you switch it off. ") + kHow[int(menu::input())]);
+    p.number("Noclip Speed", &g_speed, 5.f, 200.f, 5.f, "%.0f m/s", "How fast you fly. Faster is four times this.");
+    p.button("Noclip Key", "Switches Noclip on and off without the menu.", [] {
+        menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
+    }).value = [] { return menu::keyName(g_key); };
 }
 
 bool key(DWORD code) {

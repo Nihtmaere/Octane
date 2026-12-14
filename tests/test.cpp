@@ -58,6 +58,22 @@ bool drawn(const char* text) {
     for (const std::string& s : g_drawn) if (s == text) return true;
     return false;
 }
+// The row the cursor is on: the one beside the bright edge.
+std::string here() {
+    float y = -1, x, w, h, at, size;
+    for (const std::string& s : g_strokes) {
+        if (std::sscanf(s.c_str(), "R\t%f\t%f\t%f\t%f", &x, &at, &w, &h) == 4 && std::fabs(w - 0.0025f) < 1e-5f) y = at;
+        if (y >= 0 && std::sscanf(s.c_str(), "T\t%f\t%f\t%f", &x, &at, &size) == 3 && std::fabs(at - y - 0.0065f) < 1e-4f) return s.substr(s.rfind('\t') + 1);
+    }
+    return "";
+}
+// Moves to a row by its name.
+void on(const char* label) {
+    for (int i = 0; i < 90 && here() != label; ++i) tap(VK_DOWN);
+    if (here() != label) check(false, format("no row called %s", label).c_str());
+}
+void pick(const char* label) { on(label); tap(VK_RETURN); }
+
 bool pictured(const char* icon, bool bright = true) {  // a button in the footer
     for (const std::string& s : g_strokes) if (s[0] == 'I' && s.find(format("\\%s.png\t%s", icon, bright ? "1.0" : "0.3")) != std::string::npos) return true;
     return false;
@@ -98,6 +114,7 @@ int g_removed = 0;
 Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_maxStars = 5;
+float g_carSpeed = 0;
 Vector3 g_pos;
 std::map<uint32_t, float> g_score;
 std::map<uint32_t, int> g_condition;
@@ -135,6 +152,7 @@ void world() {
     n[0xE3C5BF3D6B74C6CBull] = [](const Cells& a, uint64_t*) { g_camTo = arg<Vector3>(a, 1); };
     n[0xF467A691A6ACDFDFull] = [](const Cells&, uint64_t* r) { give(r, g_eye); };
     n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
+    n[0x5ACC207E04945AEFull] = [](const Cells&, uint64_t* r) { std::memcpy(r, &g_carSpeed, 4); };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
     n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
@@ -353,17 +371,18 @@ int main(int argc, char** argv) {
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
     tap(VK_BACK);
-    for (int i = 0; i < 5; ++i) tap(VK_UP);
 
-    tap(VK_RETURN);
-    check(drawn("God Mode") && drawn("Never Wanted"), "Enter opens Player");
+    pick("Player");
+    check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
-    for (int i = 0; i < 7; ++i) tap(VK_GAMEPAD_DPAD_DOWN);
+    on("Movement");
     tap(VK_GAMEPAD_A);
+    check(drawn("FLY") && drawn("HOME  >  PLAYER  >  MOVEMENT"), "Movement, with a named group");
+    while (here() != "Noclip") tap(VK_GAMEPAD_DPAD_DOWN);
     const auto help = [](const char* words) {
         for (const std::string& s : g_drawn) if (s.find(words) != std::string::npos) return true;
         return false;
@@ -372,7 +391,7 @@ int main(int argc, char** argv) {
     tap(VK_DOWN); tap(VK_UP);
     check(help("Space up") && !help("RT up"), "or keys");
     tap(VK_GAMEPAD_B);
-    for (int i = 0; i < 6; ++i) tap(VK_GAMEPAD_DPAD_UP);
+    on("God Mode"); tap(VK_GAMEPAD_DPAD_DOWN);
     g_padOn = true;
     tap(VK_GAMEPAD_DPAD_UP);
     check(pictured("cross") && pictured("circle") && !pictured("a"), "and a PlayStation pad's own");
@@ -387,18 +406,16 @@ int main(int argc, char** argv) {
     check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
     tap(VK_RETURN); frames(2);
     check(!g_godMe, "God Mode off again");
-    for (int i = 0; i < 5; ++i) tap(VK_DOWN);
-    tap(VK_RETURN); frames(40);
+    pick("Wanted Level"); pick("Never Wanted"); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
-    tap(VK_BACK);
+    tap(VK_BACK); tap(VK_BACK);
 
-    tap(VK_DOWN); tap(VK_RETURN);
+    pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
     if (pictures) picture("weapons");
-    for (int i = 0; i < 3; ++i) tap(VK_DOWN);
-    tap(VK_RETURN);
+    pick("Pistols");
     for (int i = 0; i < 3; ++i) { tap(VK_RETURN); frames(120); tap(VK_DOWN); }
     check(g_carried.size() == 2 && said("You got the Duke 1922 Pistol") && said("You got the Girardi ES9 Pistol"),
           "three pistols: the third takes the place of one");
@@ -412,18 +429,16 @@ int main(int argc, char** argv) {
     g_carried = {1, 2};  // two handguns the list doesn't know
     tap(VK_DOWN); tap(VK_RETURN); frames(120);
     check(said("No room for the Pistol: remove a weapon first") && g_carried.size() == 2, "full hands are said, nothing is lost");
-    tap(VK_BACK); tap(VK_UP); tap(VK_RETURN); frames(130);
+    tap(VK_BACK); pick("Remove Carried"); frames(130);
     check(g_carried.empty(), "Remove Carried");
     tap(VK_BACK);
 
     check(spawner::modelKey("banshee") == 0x4892BE1F9E76DE37ull && spawner::modelKey("player_story000_00") == 0x6B13B6B43F959856ull &&
           spawner::modelKey("a_f_m_aa_corporate_formal_mixed_high_00") == 0x05FE32FB3876D61Dull, "the game's model keys");
-    tap(VK_DOWN); tap(VK_RETURN);
-    tap(VK_RETURN);
+    pick("Spawn Vehicle");
     check(drawn("Get In") && drawn("Super"), "the spawner");
     if (pictures) picture("spawner");
-    for (int i = 0; i < 6; ++i) tap(VK_DOWN);
-    tap(VK_RETURN);
+    pick("Super");
     check(drawn("Emerus") && drawn("Zorrusso"), "its first kind");
     tap(VK_RETURN); tap(VK_RETURN);
     check(said("One at a time") && drawn("Emerus"), "the menu goes on while one is being made");
@@ -434,14 +449,13 @@ int main(int argc, char** argv) {
     tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(20);
     check(g_spawned.size() == 2 && said("The game doesn't have the Thrax"), "a model the game lacks is only said");
     tap(VK_BACK);
-    tap(VK_UP); tap(VK_RETURN);
+    pick("Remove Spawned");
     check(g_removed == 1 && said("Nothing to remove"), "the one you're in stays");
     g_inCar = false;
     tap(VK_RETURN);
     check(g_removed == 2, "Remove Spawned");
     const size_t spawned = g_spawned.size();
-    for (int i = 0; i < 5; ++i) tap(VK_UP);
-    tap(VK_RETURN);
+    pick("Search");
     const auto row = [](const char* text) { return drawn(text) || drawn((std::string(text) + "|").c_str()); };
     check(row("Type a name") && drawn("8F Drafter"), "Search: every vehicle until you type");
     for (const char c : std::string("COQUETTE D")) tap(DWORD(c));
@@ -476,7 +490,7 @@ int main(int argc, char** argv) {
     if (pictures) picture("search_pad");
     tap(VK_GAMEPAD_X);
     check(row("Pick letters"), "X takes it off");
-    tap(VK_GAMEPAD_B); tap(VK_DOWN); tap(VK_UP);
+    tap(VK_GAMEPAD_B); on("Get In");
     g_removed = 2;
     tap(VK_BACK);
     g_ride = kCar;
@@ -484,7 +498,7 @@ int main(int argc, char** argv) {
     g_parts = {1, 2, 3, 0x8BC8BE8D};
     const auto sorted = [] { auto p = g_parts; std::sort(p.begin(), p.end()); return p; };
     using Ids = std::vector<uint32_t>;
-    tap(VK_DOWN); tap(VK_RETURN);
+    pick("Mod Shop");
     check(drawn("Get in a vehicle first"), "the Mod Shop on foot");
     tap(VK_BACK);
     g_inCar = true;
@@ -509,27 +523,30 @@ int main(int argc, char** argv) {
     tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{12, 21, 22, 0x8BC8BE8D} && drawn("On"), "a hood from the list");
     tap(VK_BACK); tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
-    tap(VK_RETURN); tap(VK_DOWN); tap(VK_RETURN);
+    pick("Rims");
+    check(drawn("476 found") || drawn("475 found"), "every rim on one page");
     if (pictures) picture("rims");
+    tap('Z'); tap(VK_DOWN); tap(VK_UP);
+    while (here() == "Z" || here() == "Z|") tap(VK_DOWN);
     tap(VK_RETURN);
     check(g_parts.size() == 5 && drawn("On"), "rims by name");
-    tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); pick("Performance");
     check(drawn("Full Upgrade") && drawn("Engine"), "Performance");
     tap(VK_RETURN);
     check(said("Upgrades fitted: 1") && std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) == 1, "Full Upgrade takes stage 4");
     if (pictures) picture("performance");
-    tap(VK_BACK); tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
+    tap(VK_BACK); pick("Remove Tracker");
     check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
     tap(VK_BACK);
     g_inCar = false;
-    tap(VK_DOWN); tap(VK_RETURN);
+    pick("Vehicle"); pick("Repair");
     check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");
     g_inCar = true;
     tap(VK_RETURN);
     check(g_fixed == 1, "Repair in a car");
-    tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN); frames(40);
+    pick("Unbreakable"); frames(40);
     check(g_godCar && g_carProofs == 0x1FF, "Unbreakable protects the car");
     g_health[0] = -0.2f; g_health[1] = 0.3f; frames(1);
     check(g_health[0] == 1 && g_health[1] == 0.9f && g_fixed == 2, "damage that got through is undone at once");
@@ -537,10 +554,27 @@ int main(int argc, char** argv) {
     check(g_godCar, "it stays protected when you get out");
     tap(VK_RETURN); frames(2);
     check(!g_godCar && g_carProofs == 0x100, "and is as the game had it when switched off");
-    tap(VK_BACK);
+    check(!drawn("MPH"), "no speedometer on foot");
+    g_inCar = true; g_carSpeed = 44.704f; frames(120);
+    check(drawn("100") && drawn("MPH") && drawn("PEAK 100") && drawn("200"), "the speedometer: 100 mph");
+    pick("Speedometer");
+    if (pictures) picture("speedometer");
+    on("Unit"); tap(VK_RIGHT); frames(5);
+    check(drawn("161") && drawn("KM/H") && drawn("320"), "or 161 km/h");
+    g_carSpeed = 150; frames(120);
+    check(drawn("540") && drawn("640"), "a jet gets twice the scale");
+    tap(VK_LEFT);
+    g_carSpeed = 0; frames(240);
+    check(drawn("PEAK 336"), "the highest speed stays");
+    pick("Reset Peak"); frames(5);
+    check(drawn("PEAK 0"), "until you reset it");
+    tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_LEFT); frames(2);
+    check(!drawn("MPH"), "and it can be switched off");
+    g_inCar = false;
+    tap(VK_BACK); tap(VK_BACK);
 
     g_pos = game::vec(1, 2, 3);
-    tap(VK_DOWN); tap(VK_RETURN);
+    pick("Teleport");
     tap(VK_RETURN);
     check(said("Set a waypoint on the map first"), "To Waypoint without a waypoint");
     g_waypoint = true;
@@ -554,7 +588,7 @@ int main(int argc, char** argv) {
     check(g_pos.x == 1 && g_pos.y == 2, "Back returns");
     tap(VK_BACK);
 
-    tap(VK_DOWN); tap(VK_RETURN);
+    pick("Player"); pick("Jason & Lucia");
     tap(VK_RETURN); frames(70);
     g_score[jason] = -80; g_condition[jason] = 0; frames(70);
     check(g_score[jason] == -26 && g_condition[jason] == 1, "Lock Jason's Profile puts it back");
@@ -627,10 +661,8 @@ int main(int argc, char** argv) {
     frames(2);
     check(!g_frozen, "and let go when it has");
 
-    while (!drawn("Main Menu")) tap(drawn("Close") || g_drawn.empty() ? VK_F12 : VK_BACK);
-    tap(VK_HOME);
-    while (!drawn("God Mode")) { tap(VK_RETURN); if (!drawn("God Mode")) { tap(VK_BACK); tap(VK_DOWN); } }
-    tap(VK_UP); tap(VK_UP);
+    for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+    pick("Player"); pick("Cash & Bank"); on("Fill Wallet");
     check(drawn("Fill Wallet") && drawn("$146"), "the wallet");
     tap(VK_RETURN); frames(20);
     check(g_cash == 20000 && said("Your wallet has $20,000 now") && drawn("$20,000"), "Fill Wallet");

@@ -88,6 +88,7 @@ menu::Page* page() {
         p.button("Refill Ammo", "Fills up the gun in your hands.", refill);
         p.button("Remove Carried", "Takes away the guns and the melee weapon you carry. They don't come back.", removeCarried);
         if (!hook::canGiveWeapons()) return void(p.text("More weapons need a newer ViceHook"));
+        p.heading("Get a weapon");
         for (int i = 0; i < kRackCount; ++i) {
             const Rack* rack = &kRacks[i];
             g_pages[i].title = rack->title;

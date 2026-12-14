@@ -172,15 +172,9 @@ void fill(bool byHand) {
     if (byHand) say("The game added no cash: try again in a moment, outside a mission");
 }
 
-}  // namespace
-
-void start() {
-    config::bind("player.keep_wallet_full", &g_keep.on);
-    config::bind("player.buckme_amount", &g_amount, 0, kAmountCount - 1);
-}
-
 void rows(menu::Page& page) {
     if (bankKnown()) {
+        page.heading("BuckMe");
         menu::Row& row = page.button("Add to BuckMe", "Left and right choose how much, and picking it pays it into your account. What goes over the "
                                      "account's limit isn't added; the limit grows with the story.", [] {
             const int amount = kAmounts[g_amount];
@@ -191,10 +185,26 @@ void rows(menu::Page& page) {
         page.text("BuckMe now", [] { return dollars(bankBalance()); });
     }
     if (!hook::canAddCash()) return;
+    page.heading("Wallet");
     page.button("Fill Wallet", "Fills your wallet to $20,000, the most the game lets you carry. It uses the game's own cash cheat.", [] {
         later::run([] { fill(true); });
     }).value = [] { return dollars(balance()); };
     page.toggle("Keep Wallet Full", &g_keep.on, "Fills it again whenever you have less than $5,000.");
+}
+
+}  // namespace
+
+void start() {
+    config::bind("player.keep_wallet_full", &g_keep.on);
+    config::bind("player.buckme_amount", &g_amount, 0, kAmountCount - 1);
+}
+
+menu::Page* page() {
+    static menu::Page s_page;
+    s_page.title = "Cash & Bank";
+    s_page.active = [] { return g_keep.on; };
+    s_page.fill = rows;
+    return &s_page;
 }
 
 void tick(double now) {

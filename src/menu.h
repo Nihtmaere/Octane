@@ -19,6 +19,7 @@ struct Row {
     bool* toggle = nullptr;
     std::function<bool()> star;              // a favorite? Left and Right change that
     bool field = false;                      // shows what is being typed
+    bool heading = false;                    // the name of the group of rows below it
     bool quiet = false;                      // text only: the cursor skips it
 };
 
@@ -27,6 +28,7 @@ struct Page {
     std::function<void(Page&)> fill;
     std::vector<Row> rows;
     int cursor = 0, top = 0;
+    std::function<bool()> active;            // something in it is on: a mark on the row that opens it
     std::string* typing = nullptr;           // letters typed while the page is shown go here, and the page is filled again
 
     Row& button(const std::string& label, const std::string& help, std::function<void()> run);
@@ -36,9 +38,19 @@ struct Page {
                 const std::string& help);
     Row& open(const std::string& label, Page* page, const std::string& help);
     Row& text(const std::string& label, std::function<std::string()> value = {});
+    void heading(const std::string& label);
 
 private:
     Row& add(const std::string& label, const std::string& help);
+};
+
+// The search of a long list. fill() adds the field, and says which of `all` answer to it, the best first: their rows come next.
+struct Found { const char* name; const char* also; };  // `also`: another name it can be found by, or null
+struct Finder {
+    std::string text;
+    int letter = 0;              // the one a pad would add next, of those that can come
+    void clear();
+    std::vector<int> fill(Page& p, const std::vector<Found>& all, const char* what);
 };
 
 void start(Page* first);                     // before config::load: binds the menu's own settings

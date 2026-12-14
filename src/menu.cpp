@@ -32,7 +32,7 @@ bool g_blockKeys = true;
 
 // ---- looks: the colours of Octane's own logo ------------------------------------------------------------------------------
 constexpr uint32_t kPurple = 0x7B2CFF, kBlue = 0x1F7BFF, kCyan = 0x19F0FF;
-constexpr uint32_t kBack = 0x0B0B10E6, kHead = 0x0B0B10FA, kWhite = 0xF2F6FFFF, kDim = 0x9AA3B8FF, kFaint = 0xFFFFFF14;
+constexpr uint32_t kBack = 0x0B0B10E6, kHead = 0x0B0B10FA, kWhite = 0xF2F6FFFF, kDim = 0x9AA3B8FF, kStripe = 0xFFFFFF0A;
 constexpr float kWidth = 0.235f, kHeadH = 0.106f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f, kFootH = 0.034f;
 constexpr int kRowsShown = 12;
 
@@ -207,12 +207,26 @@ void drawFooter(const Page& p, float y) {
     }
 }
 
+// Where you are, from Home on: "HOME > PLAYER". A long way loses its beginning.
+std::string way() {
+    std::string out;
+    for (const Page* p : g_path) out += (out.empty() ? "" : "  >  ") + p->title;
+    for (char& c : out) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    while (out.size() > 42) {
+        const size_t next = out.find('>', out[0] == '>' ? 1 : 0);
+        if (next == std::string::npos) break;
+        out.erase(0, next);
+    }
+    return out;
+}
+
 void draw() {
     static const int s_banner = createTexture("Octane\\banner.png"), s_star = createTexture("Octane\\icons\\star.png");
     Page& p = *g_path.back();
     const int n = int(p.rows.size());
     p.top = std::clamp(p.top, std::max(0, p.cursor - kRowsShown + 1), std::max(0, p.cursor));
     p.top = std::min(p.top, std::max(0, n - kRowsShown));
+    if (p.top > 0 && p.top == p.cursor && p.rows[size_t(p.top - 1)].heading) --p.top;  // a group keeps its name in sight
     float y = g_y;
     drawRect(g_x, y, kWidth, kHeadH, kHead);
     if (s_banner >= 0) drawImage(s_banner, g_x + 0.0325f, y + 0.008f, kWidth - 0.065f, 0, 1.f);
@@ -220,9 +234,9 @@ void draw() {
     y += kHeadH;
     gradient(g_x, y, kWidth, 0.003f, 0xFF);
     drawRect(g_x, y + 0.003f, kWidth, kTitleH - 0.003f, kHead);
-    drawText(p.title.c_str(), g_x + kPad, y + 0.0085f, 0.0185f, kCyan << 8 | 0xFF, 0);
+    drawText(way().c_str(), g_x + kPad, y + 0.0095f, 0.0165f, kCyan << 8 | 0xFF, 0);
     if (n > kRowsShown)
-        drawText(format("%d / %d", p.cursor + 1, n).c_str(), g_x + kWidth - kPad, y + 0.0085f, 0.0185f, kDim, 2);
+        drawText(format("%d / %d", p.cursor + 1, n).c_str(), g_x + kWidth - kPad, y + 0.0095f, 0.0165f, kDim, 2);
     y += kTitleH;
     const int shown = std::min(n, kRowsShown);
     drawRect(g_x, y, kWidth, kRowH * float(std::max(1, shown)), kBack);
@@ -233,8 +247,14 @@ void draw() {
         if (here) {
             gradient(g_x, y, kWidth, kRowH, 0x70);
             drawRect(g_x, y, 0.0025f, kRowH, kCyan << 8 | 0xFF);
-        } else {
-            drawRect(g_x, y + kRowH - 0.001f, kWidth, 0.001f, kFaint);
+        } else if (i % 2) {
+            drawRect(g_x, y, kWidth, kRowH, kStripe);
+        }
+        if (row.heading) {
+            drawText(row.label.c_str(), g_x + kPad, y + 0.0125f, 0.0155f, kCyan << 8 | 0xC0, 0);
+            drawRect(g_x + kPad, y + kRowH - 0.002f, kWidth - 2 * kPad, 0.001f, 0x19F0FF40);
+            y += kRowH;
+            continue;
         }
         const std::string caret = row.field && std::fmod(seconds(), 1.0) < 0.5 ? "|" : "";
         drawText((row.label + caret).c_str(), g_x + kPad, y + 0.0065f, kText, row.field ? kCyan << 8 | 0xFF : row.quiet ? kDim : kWhite, 0);
@@ -250,12 +270,19 @@ void draw() {
             const float w = 0.021f, h = 0.018f, bx = right - w, by = y + (kRowH - h) / 2;
             if (*row.toggle) gradient(bx, by, w, h, 0xFF);
             else drawRect(bx, by, w, h, 0xFFFFFF30);
+            drawText(*row.toggle ? "ON" : "OFF", bx - 0.005f, y + 0.0085f, 0.017f, *row.toggle ? kCyan << 8 | 0xFF : 0x9AA3B890, 2);
             drawRect(*row.toggle ? bx + w - 0.0095f : bx + 0.0015f, by + 0.0025f, 0.008f, h - 0.005f, kWhite);
-        } else if (row.value) {
+            y += kRowH;
+            continue;
+        }
+        if (row.target && !(here && row.turn)) {
+            drawText(">", right, y + 0.0065f, kText, kDim, 2);
+            right -= 0.0115f;
+            if (row.target->active && row.target->active()) drawRect(right - 0.0035f, y + 0.0150f, 0.0035f, 0.0062f, kCyan << 8 | 0xFF);
+        }
+        if (row.value) {
             const std::string v = row.value();
             drawText((here && row.turn && !row.star ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
-        } else if (row.target) {
-            drawText(">", right, y + 0.0065f, kText, kDim, 2);
         }
         y += kRowH;
     }
@@ -314,6 +341,12 @@ Row& Page::text(const std::string& label, std::function<std::string()> value) {
     r.value = std::move(value);
     r.quiet = true;
     return r;
+}
+
+void Page::heading(const std::string& label) {
+    Row& r = add(label, "");
+    for (char& c : r.label) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    r.heading = r.quiet = true;
 }
 
 // ---- the rest of the program ----------------------------------------------------------------------------------------------------

@@ -9,11 +9,12 @@ namespace {
 menu::Page g_home, g_settings;
 
 void fillHome(menu::Page& p) {
-    p.open("Player", player::page(), "Health, police and flying.");
+    p.open("Player", player::page(), "Health, police, movement, money, and Jason and Lucia.");
     p.open("Weapons", weapons::page(), "Every weapon in the game, and ammo.");
-    p.open("Vehicle", vehicle::page(), "Spawn one, or repair and protect the one you're in.");
+    p.open("Vehicle", vehicle::page(), "Repair and protect the one you're in, and the speedometer.");
+    p.open("Spawn Vehicle", spawner::page(), "Over 300 vehicles, by name or by kind.");
+    if (hook::canChangeParts()) p.open("Mod Shop", shop::page(), "Paint, body, wheels and upgrades for the vehicle you're in.");
     p.open("Teleport", teleport::page(), "To your waypoint, and back.");
-    p.open("Story", story::page(), "Keep the criminal profiles and the relationship as they are.");
     p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
 }
 
@@ -39,7 +40,7 @@ void script() {
     const uint32_t hook = getHookVersion();
     note(format("Octane %s on ViceHook %u.%u.%u, game build %u", OCTANE_VERSION, hook >> 16, (hook >> 8) & 255, hook & 255,
                 getGameVersion()));
-    g_home.title = "Main Menu";
+    g_home.title = "Home";
     g_home.fill = fillHome;
     g_settings.title = "Settings";
     g_settings.fill = fillSettings;
@@ -49,6 +50,7 @@ void script() {
     cash::start();
     vehicle::start();
     spawner::start();
+    speedo::start();
     story::start();
     config::load();
     bool greeted = false;
@@ -63,6 +65,7 @@ void script() {
             noclip::tick(now);
             cash::tick(now);
             vehicle::tick(now);
+            speedo::tick(now);
             teleport::tick(now);
             story::tick(now);
             guard::tick(now);

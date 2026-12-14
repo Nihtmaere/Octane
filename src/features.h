@@ -15,7 +15,8 @@ menu::Page* page();
 
 namespace noclip {
 void start();                   // also frees a player left floating by a plugin reload
-void row(menu::Page& page);
+void rows(menu::Page& page);
+bool flying();
 bool key(DWORD code);           // true: it was Noclip's key
 void tick(double now);
 }  // namespace noclip
@@ -26,20 +27,26 @@ menu::Page* page();
 void tick(double now);
 }  // namespace vehicle
 
+namespace speedo {
+void start();
+menu::Page* page();
+void tick(double now);
+}  // namespace speedo
+
 namespace shop {
-void row(menu::Page& page);
+menu::Page* page();
 int removeTracker(const Vehicle& v);  // how many came off
 }  // namespace shop
 
 namespace cash {
 void start();
-void rows(menu::Page& page);
+menu::Page* page();
 void tick(double now);
 }  // namespace cash
 
 namespace spawner {
 void start();
-void row(menu::Page& page);
+menu::Page* page();
 uint64_t modelKey(const char* name);
 }  // namespace spawner
 

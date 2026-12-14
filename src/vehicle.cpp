@@ -96,11 +96,10 @@ menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
     s_page.fill = [](menu::Page& p) {
-        spawner::row(p);
-        shop::row(p);
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
+        p.open("Speedometer", speedo::page(), "A dial with your speed.");
     };
     return &s_page;
 }

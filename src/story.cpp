@@ -42,7 +42,8 @@ void start() {
 
 menu::Page* page() {
     static menu::Page s_page;
-    s_page.title = "Story";
+    s_page.title = "Jason & Lucia";
+    s_page.active = [] { return g_profiles[0].lock.on || g_profiles[1].lock.on || g_bondLock.on; };
     s_page.fill = [](menu::Page& p) {
         for (Profile& who : g_profiles) {
             p.toggle(format("Lock %s's Profile", who.name), &who.lock.on,

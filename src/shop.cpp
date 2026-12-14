@@ -262,7 +262,8 @@ bool onFoot(menu::Page& p) {
     return true;
 }
 
-menu::Page g_lists[kCount], g_sections[kSections], g_rims, g_letters[27];
+menu::Page g_lists[kCount], g_sections[kSections], g_rims;
+menu::Finder g_findRims;
 
 void rowFor(menu::Page& p, Car& c, int row) {
     const int count = countOf(c, row);
@@ -291,29 +292,19 @@ void rowFor(menu::Page& p, Car& c, int row) {
     };
 }
 
-int letterOf(const char* name) { return name[0] >= 'A' && name[0] <= 'Z' ? name[0] - 'A' + 1 : 0; }
-
 void fillRims(menu::Page& p) {
     if (onFoot(p)) return;
-    p.button("Stock", "The rims it came with.", [] { withCar(kRimRow, [](Car& c, int r) { fit(c, r, -1); }); });
-    for (int l = 0; l < 27; ++l) {
-        int count = 0;
-        for (const Part& r : kRims) count += letterOf(r.name) == l;
-        if (!count) continue;
-        const std::string title = l ? std::string(1, char('A' + l - 1)) : std::string("0 - 9");
-        g_letters[l].title = "Rims: " + title;
-        g_letters[l].fill = [l](menu::Page& q) {
-            if (onFoot(q)) return;
-            for (int i = 0; i < kRimChoice.count; ++i) {
-                if (letterOf(kRims[i].name) != l) continue;
-                q.button(kRims[i].name, "", [i] { withCar(kRimRow, [i](Car& c, int r) { fit(c, r, i); }); }).value = [i] {
-                    Car* c = mine();
-                    return std::string(c && current(*c, kRimRow) == i ? "On" : "");
-                };
-            }
+    static std::vector<menu::Found> s_all;
+    if (s_all.empty()) for (const Part& r : kRims) s_all.push_back({r.name, nullptr});
+    const auto hits = g_findRims.fill(p, s_all, "rim");
+    const auto rim = [&p](const char* name, int i) {
+        p.button(name, "", [i] { withCar(kRimRow, [i](Car& c, int r) { fit(c, r, i); }); }).value = [i] {
+            Car* c = mine();
+            return std::string(c && current(*c, kRimRow) == i ? "On" : "");
         };
-        p.open(title, &g_letters[l], "").value = [count] { return format("%d", count); };
-    }
+    };
+    if (g_findRims.text.empty()) rim("Stock", -1);
+    for (const int i : hits) rim(kRims[i].name, i);
 }
 
 void fillSection(menu::Page& p, Section section) {
@@ -323,7 +314,9 @@ void fillSection(menu::Page& p, Section section) {
     if (section == kWheels) {
         g_rims.title = "Rims";
         g_rims.fill = fillRims;
-        p.open("Rims", &g_rims, "475 rims, by name.").value = [] {
+        menu::Row& rims = p.open("Rims", &g_rims, "475 rims, by name: type one, or pick letters with a pad.");
+        rims.pick = [] { g_findRims.clear(); };
+        rims.value = [] {
             Car* k = mine();
             return k ? nameOf(*k, kRimRow, current(*k, kRimRow)) : std::string("-");
         };
@@ -356,7 +349,7 @@ int removeTracker(const Vehicle& v) {
     return off;
 }
 
-void row(menu::Page& page) {
+menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Mod Shop";
     s_page.fill = [](menu::Page& p) {
@@ -366,10 +359,11 @@ void row(menu::Page& page) {
             g_sections[s].fill = [s](menu::Page& q) { fillSection(q, Section(s)); };
             p.open(kTitles[s], &g_sections[s], "");
         }
+        p.heading("Whole vehicle");
         p.button("Remove Tracker", "Takes off the tracker it came with.", tracker);
         p.button("Back to Stock", "Undoes everything you changed here.", stock);
     };
-    if (hook::canChangeParts()) page.open("Mod Shop", &s_page, "Paint, body, wheels and upgrades for the vehicle you're in.");
+    return &s_page;
 }
 
 }  // namespace shop
