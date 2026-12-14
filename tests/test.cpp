@@ -14,6 +14,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <vector>
 
 extern double g_testClock;
@@ -60,10 +61,14 @@ bool drawn(const char* text) {
 }
 // The row the cursor is on: the one beside the bright edge.
 std::string here() {
-    float y = -1, x, w, h, at, size;
+    float y = -1;
     for (const std::string& s : g_strokes) {
-        if (std::sscanf(s.c_str(), "R\t%f\t%f\t%f\t%f", &x, &at, &w, &h) == 4 && std::fabs(w - 0.0025f) < 1e-5f) y = at;
-        if (y >= 0 && std::sscanf(s.c_str(), "T\t%f\t%f\t%f", &x, &at, &size) == 3 && std::fabs(at - y - 0.0065f) < 1e-4f) return s.substr(s.rfind('\t') + 1);
+        std::istringstream in(s);
+        char kind = 0;
+        float left = 0, top = 0, width = 0;
+        in >> kind >> left >> top >> width;
+        if (kind == 'R' && std::fabs(width - 0.0025f) < 1e-5f) y = top;
+        if (kind == 'T' && y >= 0 && std::fabs(top - y - 0.0065f) < 1e-4f) return s.substr(s.rfind('\t') + 1);
     }
     return "";
 }
