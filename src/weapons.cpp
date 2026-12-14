@@ -34,38 +34,92 @@ std::vector<const Weapon*> carried(const Ped& me, Carry kind) {
 }
 
 std::vector<uint32_t> g_given;  // what this page gave you, the newest last
+std::vector<uint32_t> g_stuck;  // what the game doesn't let go: it stays with you, but not in a place where a gun goes
 
-// What you have had the longest: what you already had comes before what this page gave you.
-const Weapon* oldest(const std::vector<const Weapon*>& of) {
+bool isIn(const std::vector<uint32_t>& list, uint32_t key) { return std::find(list.begin(), list.end(), key) != list.end(); }
+
+// What you have had the longest comes first: what you already had, then what this page gave you.
+void byAge(std::vector<const Weapon*>& list) {
     const auto age = [](const Weapon* w) {
         const auto at = std::find(g_given.begin(), g_given.end(), w->key);
         return at == g_given.end() ? -1 : int(at - g_given.begin());
     };
-    return *std::min_element(of.begin(), of.end(), [&age](const Weapon* a, const Weapon* b) { return age(a) < age(b); });
+    std::stable_sort(list.begin(), list.end(), [&age](const Weapon* a, const Weapon* b) { return age(a) < age(b); });
 }
 
-// Takes exactly this one away, by the number the game gave it. Both natives count the places on the body alike: 0 and 1 the hands,
-// 2 and 3 the handguns, 9 and 10 the long guns. False: the game didn't say where it is.
-bool takeThis(const Ped& me, uint32_t key) {
+// A weapon in its place on the body, with the number the game gave it.
+struct Worn { const Weapon* weapon; uint64_t number[2]; };
+
+// What fills the places for that kind. Both natives count them alike: 0 and 1 the hands, 2 and 3 the handguns, 9 and 10 the long guns.
+std::vector<Worn> worn(const Ped& me, Carry kind) {
+    std::vector<Worn> out;
+    const auto of = carried(me, kind);
     for (const BOOL pending : {FALSE, TRUE})
         for (const int place : {9, 10, 2, 3, 0, 1}) {
             uint64_t what[2] = {0, 0};  // whole cells: the game may write more than the key
-            if (!vh::invoke<BOOL>(0x465FE2ABC5781BB4ull, me, reinterpret_cast<uint64_t>(what), place, pending) || uint32_t(what[0]) != key) continue;
+            if (!vh::invoke<BOOL>(0x465FE2ABC5781BB4ull, me, reinterpret_cast<uint64_t>(what), place, pending)) continue;
+            const uint32_t key = uint32_t(what[0]);
+            const auto w = std::find_if(of.begin(), of.end(), [key](const Weapon* c) { return c->key == key; });
+            if (w == of.end() || std::any_of(out.begin(), out.end(), [key](const Worn& o) { return o.weapon->key == key; })) continue;
             alignas(16) uint64_t number[4] = {0, 0, 0, 0};
             if (!vh::invoke<BOOL>(0xA71ADD9A96D61DDEull, me, reinterpret_cast<uint64_t>(number), place, pending) || !number[0]) continue;
-            vh::invoke<int>(0x6E7EEB7AAE3C48EAull, me, reinterpret_cast<uint64_t>(number), uint64_t(kReason));
-            for (int i = 0; i < 30; ++i) {
-                if (!carries(me, key)) return true;
-                WAIT(0);
-            }
+            out.push_back({*w, {number[0], number[1]}});
         }
+    return out;
+}
+
+bool leaves(const Ped& me, uint32_t key) {
+    for (int i = 0; i < 30; ++i) {
+        if (!carries(me, key)) return true;
+        WAIT(0);
+    }
     return false;
 }
 
 // Takes one carried weapon of that kind away, the newest first: removed, not dropped.
 void takeOne(const Ped& me, Carry kind) {
+    const size_t had = carried(me, kind).size();
     vh::invoke<void>(0xEA2BB98924C11E6Cull, me, int(kind), uint64_t(kReason));
-    for (int i = 0; i < 20; ++i) WAIT(0);
+    for (int i = 0; i < 20 && (!had || carried(me, kind).size() == had); ++i) WAIT(0);
+}
+
+// Takes the one you have had the longest away and nothing else, by its number. Null: the game let none of them go.
+const Weapon* takeOldest(const Ped& me, const std::vector<Worn>& on) {
+    std::vector<const Weapon*> list;
+    for (const Worn& o : on) list.push_back(o.weapon);
+    byAge(list);
+    for (const Weapon* w : list) {
+        if (isIn(g_stuck, w->key)) continue;
+        for (const Worn& o : on) {
+            if (o.weapon != w) continue;
+            alignas(16) uint64_t number[4] = {o.number[0], o.number[1], 0, 0};
+            vh::invoke<int>(0x6E7EEB7AAE3C48EAull, me, reinterpret_cast<uint64_t>(number), uint64_t(kReason));
+        }
+        if (leaves(me, w->key)) return w;
+        g_stuck.push_back(w->key);
+    }
+    return nullptr;
+}
+
+// The same for when the places say nothing: the newest go until the oldest is gone, then you get them back.
+const Weapon* takeInTurn(const Ped& me, Carry kind) {
+    auto before = carried(me, kind);
+    before.erase(std::remove_if(before.begin(), before.end(), [](const Weapon* w) { return isIn(g_stuck, w->key); }), before.end());
+    if (int(before.size()) < room(kind)) return nullptr;
+    byAge(before);
+    const Weapon* gone = before.front();
+    for (size_t i = 0; i < before.size() && carries(me, gone->key); ++i) takeOne(me, kind);
+    for (const Weapon* b : before)
+        if (b != gone && !carries(me, b->key) && hook::giveWeapon(me, b->key)) arrives(me, b->key);
+    if (!carries(me, gone->key)) return gone;
+    g_stuck.push_back(gone->key);
+    return takeInTurn(me, kind);  // it doesn't count any more: the next oldest, if one has to go at all
+}
+
+std::string names(const std::vector<Worn>& on) {
+    std::string out;
+    for (const Worn& o : on) out += (out.empty() ? "" : ", ") + std::string(o.weapon->name);
+    return out.empty() ? "nothing" : out;
 }
 
 void give(const Weapon& w, Carry kind) {
@@ -74,23 +128,25 @@ void give(const Weapon& w, Carry kind) {
     bool got = had, accepted = false;
     const Weapon* gone = nullptr;
     const char* how = "";
+    g_stuck.erase(std::remove_if(g_stuck.begin(), g_stuck.end(), [&me](uint32_t key) { return !carries(me, key); }), g_stuck.end());
+    const auto on = had || kind == Carry::Free ? std::vector<Worn>() : worn(me, kind);
     if (!had) {
-        const auto before = kind == Carry::Free ? std::vector<const Weapon*>() : carried(me, kind);
-        if (kind != Carry::Free && int(before.size()) >= room(kind)) {
-            gone = oldest(before);
-            how = takeThis(me, gone->key) ? " by its number" : " in turn";
-            for (size_t i = 0; i < before.size() && carries(me, gone->key); ++i) takeOne(me, kind);
-            for (const Weapon* b : before)  // the newer one went as well: you get it back
-                if (b != gone && !carries(me, b->key) && hook::giveWeapon(me, b->key)) arrives(me, b->key);
-            if (carries(me, gone->key)) gone = nullptr;
+        if (kind != Carry::Free && int(on.size()) >= room(kind)) {
+            gone = takeOldest(me, on);
+            how = " by its number";
+        }
+        if (kind != Carry::Free && !gone && (on.empty() || int(on.size()) >= room(kind))) {
+            gone = takeInTurn(me, kind);
+            how = " in turn";
         }
         accepted = hook::giveWeapon(me, w.key);  // the game says yes even when there is no room
         got = accepted && arrives(me, w.key);
         if (!got && gone) hook::giveWeapon(me, gone->key);  // you keep what you had
     }
     const bool owned = got || WEAPON::HAS_PED_GOT_WEAPON(me, w.key, 0, FALSE);
-    note(format("weapon %s: %s, %s made way%s", w.name, had ? "already there" : got ? "given" : owned ? "owned but not carried" : accepted ? "no room" : "refused",
-                gone ? gone->name : "nothing", how));
+    note(format("weapon %s: %s, %s made way%s; worn before: %s", w.name,
+                had ? "already there" : got ? "given" : owned ? "owned but not carried" : accepted ? "no room" : "refused",
+                gone ? gone->name : "nothing", gone ? how : "", names(on).c_str()));
     if (got && !had) {
         g_given.erase(std::remove(g_given.begin(), g_given.end(), w.key), g_given.end());
         g_given.push_back(w.key);

@@ -130,6 +130,8 @@ std::map<uint32_t, int> g_condition;
 float g_bondNow = 40;
 
 bool g_places = true;            // the game says which weapon is where
+uint32_t g_phantom = 0;          // a weapon of your own that is carried in no place, and that the game keeps
+int g_handed = 0;                // how often a weapon was given
 
 void world() {
     auto& n = g_natives;
@@ -150,7 +152,7 @@ void world() {
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
-    n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
+    n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { r[0] = g_phantom && g_phantom == uint32_t(a[2]); for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
     n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if ((a[2] == 2 || a[2] == 3) && !g_carried.empty()) g_carried.pop_back(); };  // the newest goes
     n[0x465FE2ABC5781BB4ull] = [](const Cells& a, uint64_t* r) {
         const size_t i = a[3] == 9 ? 0 : a[3] == 10 ? 1 : 9;
@@ -312,6 +314,7 @@ BOOL addStoryCash() {
     return TRUE;
 }
 BOOL giveWeapon(Ped, uint32_t key) {
+    ++g_handed;
     scriptWait(0);
     if (key == 0x5875B5DC) return FALSE;  // the Klose K17: not to be had here
     if (g_carried.size() < 2) g_carried.push_back(key);
@@ -613,6 +616,19 @@ int main(int argc, char** argv) {
     const uint32_t five = rifle(4);
     check(g_carried == std::vector<uint32_t>{four, five}, "the same when the game doesn't say where they are");
     g_places = true;
+    g_phantom = three;
+    g_handed = 0;
+    rifle(0);
+    check(g_carried == std::vector<uint32_t>{five, one} && g_handed == 1, "one the game keeps doesn't count: one goes, one comes");
+    g_carried = {one};
+    g_handed = 0;
+    rifle(1);
+    check(g_carried == std::vector<uint32_t>{one, two} && g_handed == 1, "the free slot is filled, nothing else moves");
+    g_places = false;
+    rifle(3);
+    check(g_carried == std::vector<uint32_t>{two, four}, "nor without the places");
+    g_places = true;
+    g_phantom = 0;
     tap(VK_BACK); pick("Remove Carried"); frames(130);
     tap(VK_BACK);
 
