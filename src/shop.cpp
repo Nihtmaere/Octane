@@ -57,7 +57,6 @@ const Choice kChoices[] = {
     {kGlass, "Neon", 0xE709E2D2, LIST(kNeon)},
     {kGlass, "Headlight Tint", 0x1EAD7C99, nullptr, 0},
     {kGlass, "Tail Light Tint", 0x95786AEB, nullptr, 0},
-    {kGlass, "Plate", 0x5F2AC772, nullptr, 0},
 };
 constexpr int kCount = int(sizeof kChoices / sizeof *kChoices);
 const Choice kRimChoice = {kWheels, "Rims", 0x5FBD8E4D, LIST(kRims)};

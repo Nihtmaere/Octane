@@ -46,6 +46,7 @@ void script() {
     menu::start(&g_home);
     player::start();
     noclip::start();
+    cash::start();
     vehicle::start();
     spawner::start();
     story::start();
@@ -60,6 +61,7 @@ void script() {
             menu::frame(now);
             player::tick(now);
             noclip::tick(now);
+            cash::tick(now);
             vehicle::tick(now);
             teleport::tick(now);
             story::tick(now);

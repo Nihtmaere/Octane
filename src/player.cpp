@@ -71,6 +71,7 @@ menu::Page* page() {
         p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars.");
         p.button("Clear Wanted Level", "Ends the chase you're in.", clearWanted);
         noclip::row(p);
+        cash::rows(p);
     };
     return &s_page;
 }

@@ -50,12 +50,15 @@ bool canChangeParts();          // ViceHook 0.9.0
 std::vector<uint32_t> parts(const Vehicle& v);      // every part it has now; empty when that can't be told
 bool addPart(const Vehicle& v, uint32_t part);      // takes the place of what was there
 bool removePart(const Vehicle& v, uint32_t part);
+bool canAddCash();              // newer than ViceHook 0.4.0
+bool addCash();                 // the game's own cheat; false: it did not run. Only in a later:: job
 bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one
 }  // namespace hook
 
 // Work that has to wait for the game, such as making a vehicle: done in a script of its own, so the menu keeps running.
 namespace later {
 void run(std::function<void()> job);  // one at a time: a second one is refused with a message
+bool busy();
 void script();
 }  // namespace later
 

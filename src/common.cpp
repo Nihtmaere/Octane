@@ -112,6 +112,13 @@ bool removePart(const Vehicle& v, uint32_t part) {
     return fn && fn(v, part);
 }
 
+static auto payer() {
+    static const auto fn = find<decltype(&addStoryCash)>("addStoryCash");
+    return fn;
+}
+bool canAddCash() { return payer() != nullptr; }
+bool addCash() { return payer() && payer()(); }
+
 bool pad(VhPad* out) {
     static const auto fn = find<decltype(&getPadState)>("getPadState");
     return fn && fn(out);
@@ -121,6 +128,8 @@ bool pad(VhPad* out) {
 
 namespace later {
 namespace { std::function<void()> g_job; }
+
+bool busy() { return bool(g_job); }
 
 void run(std::function<void()> job) {
     if (g_job) return say("One at a time");

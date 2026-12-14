@@ -81,6 +81,8 @@ void give(uint64_t* out, const T& v) { std::memcpy(out, &v, sizeof v); }
 float g_health[3] = {1, 0.9f, 0.8f};  // the car's engine, body and tank
 uint32_t g_carProofs = 0x100;
 VhPad g_padNow{};
+int g_cash = 146;
+bool g_cashRefused = false;
 bool g_padOn = false;
 bool g_visible = true;
 int g_moves = 0;
@@ -121,6 +123,7 @@ void world() {
     n[0x1C4136B3954D6E71ull] = [](const Cells& a, uint64_t*) { g_health[2] = arg<float>(a, 2); };
     n[0x05EF7715930F2528ull] = [](const Cells&, uint64_t* r) { r[0] = g_carProofs; };
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
+    n[0x0368842118780FA2ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[1]) == 0x7C407083 ? uint64_t(g_cash) : 0; };
     n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
     n[0x6DEF2C9A2589560Cull] = [](const Cells&, uint64_t* r) { r[0] = spawner::modelKey("vstr"); };
     n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
@@ -247,6 +250,12 @@ BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
     for (int i = 0; i < 5; ++i) scriptWait(0);  // it takes a few frames
     g_spawned.push_back(key);
     *out = Vehicle{0x100 + g_spawned.size(), 0x44};
+    return TRUE;
+}
+BOOL addStoryCash() {
+    static int s_calls = 0;
+    if (g_cashRefused || ++s_calls % 3) return FALSE;  // it takes a few tries
+    g_cash = 20000;
     return TRUE;
 }
 BOOL giveWeapon(Ped, uint32_t key) {
@@ -614,6 +623,28 @@ int main(int argc, char** argv) {
     g_loaded = true;
     frames(2);
     check(!g_frozen, "and let go when it has");
+
+    while (!drawn("Main Menu")) tap(drawn("Close") || g_drawn.empty() ? VK_F12 : VK_BACK);
+    tap(VK_HOME);
+    while (!drawn("God Mode")) { tap(VK_RETURN); if (!drawn("God Mode")) { tap(VK_BACK); tap(VK_DOWN); } }
+    tap(VK_UP); tap(VK_UP);
+    check(drawn("Fill Wallet") && drawn("$146"), "the wallet");
+    if (pictures) picture("cash");
+    tap(VK_RETURN); frames(20);
+    check(g_cash == 20000 && said("Your wallet has $20,000 now") && drawn("$20,000"), "Fill Wallet");
+    tap(VK_RETURN); frames(5);
+    check(said("Your wallet is full: the game's limit is $20,000"), "a full one is said");
+    tap(VK_DOWN); tap(VK_RETURN);
+    g_cash = 6000; frames(200);
+    check(g_cash == 6000, "Keep Wallet Full waits until you run low");
+    g_cash = 4000; frames(200);
+    check(g_cash == 20000, "and then fills it");
+    g_cashRefused = true; g_cash = 100;
+    const size_t talk = g_said.size();
+    frames(1200);
+    check(g_cash == 100 && g_said.size() == talk, "refused: it stays quiet");
+    tap(VK_UP); tap(VK_RETURN); frames(30);
+    check(said("The game added no cash: try again in a moment, outside a mission"), "by hand it says so");
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

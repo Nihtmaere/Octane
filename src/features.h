@@ -31,6 +31,12 @@ void row(menu::Page& page);
 int removeTracker(const Vehicle& v);  // how many came off
 }  // namespace shop
 
+namespace cash {
+void start();
+void rows(menu::Page& page);
+void tick(double now);
+}  // namespace cash
+
 namespace spawner {
 void start();
 void row(menu::Page& page);

@@ -5,10 +5,10 @@ scratch and still in development.
 
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
-- **Player:** god mode, heal, stamina, no ragdoll, everyone ignores you, never wanted, noclip (Page Up)
+- **Player:** god mode, heal, stamina, no ragdoll, everyone ignores you, never wanted, noclip (Page Up), a full wallet
 - **Weapons:** every weapon in the game, infinite ammo, refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
-- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable Search finds a vehicle by name, and right marks it as a favorite.
+- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable. Search finds a vehicle by name, and right marks it as a favorite.
 - **Teleport:** to your waypoint, and back
 - **Story:** lock Jason's and Lucia's criminal profile and their relationship
 
