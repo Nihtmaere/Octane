@@ -1,10 +1,13 @@
 // Octane - Vehicle: the one you're in.
 #include "features.h"
 
+#include <cstring>
+
 namespace vehicle {
 namespace {
 
-Switch g_unbreakable;
+Switch g_unbreakable, g_fuel;
+Vehicle g_fuelled;              // the vehicle Infinite Fuel is on
 Vehicle g_protected;            // the vehicle Unbreakable is on
 int g_proofs = 0;               // what the game itself had made it proof against
 
@@ -88,9 +91,45 @@ void undoDamage(const Vehicle& v, double now) {
     VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH(v, g_best.tank);
 }
 
+// The least that is in its tanks, from 0 to 1: the game keeps the level above it, so 1 is a tank that is always full.
+void leastFuel(const Vehicle& v, float part) { vh::invoke<void>(0x6B5AE56CDDA2D72Aull, v, part); }
+
+void tellFuel(const char* when, const Vehicle& v) {
+    uint64_t holds[2] = {}, level[2] = {};  // whole cells: the game may write more than the float
+    vh::invoke<void>(0x9D3825FF88C2ACF0ull, v, reinterpret_cast<uint64_t>(holds), reinterpret_cast<uint64_t>(level));
+    float most = 0, now = 0;
+    std::memcpy(&most, holds, sizeof most);
+    std::memcpy(&now, level, sizeof now);
+    note(format("fuel: %s, %.1f of %.1f", when, now, most));
+}
+
+// On the vehicle you're in, and the one you left until you get in another: a stop doesn't cost you the full tank.
+void fuel(double now) {
+    static Timer timer{1.0};
+    g_fuel.step();
+    Vehicle v = g_fuel.on ? game::myVehicle() : Vehicle{};
+    if (g_fuel.on && !v.valid()) v = g_fuelled;
+    const bool fresh = v != g_fuelled;
+    if (fresh) {
+        if (g_fuelled.valid() && ENTITY::DOES_ENTITY_EXIST(g_fuelled)) leastFuel(g_fuelled, 0.f);
+        g_fuelled = v;
+        if (v.valid()) tellFuel("on", v);
+    }
+    if (!v.valid() || (!timer.due(now) && !fresh)) return;
+    if (!ENTITY::DOES_ENTITY_EXIST(v)) {
+        g_fuelled = Vehicle{};
+        return;
+    }
+    leastFuel(v, 1.f);
+    if (fresh) tellFuel("kept full", v);
+}
+
 }  // namespace
 
-void start() { config::bind("vehicle.unbreakable", &g_unbreakable.on); }
+void start() {
+    config::bind("vehicle.unbreakable", &g_unbreakable.on);
+    config::bind("vehicle.infinite_fuel", &g_fuel.on);
+}
 
 menu::Page* page() {
     static menu::Page s_page;
@@ -99,6 +138,7 @@ menu::Page* page() {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
+        p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.");
         p.open("Speedometer", speedo::page(), "A dial with your speed.");
     };
     return &s_page;
@@ -106,6 +146,7 @@ menu::Page* page() {
 
 // The vehicle you drove last stays protected when you get out, until you get in another one.
 void tick(double now) {
+    fuel(now);
     static Timer timer{0.5};
     g_unbreakable.step();
     Vehicle v = g_unbreakable.on ? game::myVehicle() : Vehicle{};

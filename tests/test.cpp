@@ -142,6 +142,9 @@ Vector3 g_pos;
 std::map<uint32_t, float> g_score;
 std::map<uint32_t, int> g_condition;
 float g_bondNow = 40;
+float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus meter of 13
+bool g_hasFocus = true;
+Entity g_fuelOf;
 
 bool g_places = true;            // the game says which weapon is where
 uint32_t g_holster = 0;          // what is in a handgun's place
@@ -150,6 +153,11 @@ int g_handed = 0;                // how often a weapon was given
 
 void world() {
     auto& n = g_natives;
+    n[0x6B5AE56CDDA2D72Aull] = [](const Cells& a, uint64_t*) { g_fuelOf = arg<Entity>(a, 0); g_leastFuel = arg<float>(a, 2); g_tank = std::max(g_tank, g_leastFuel * 50); };
+    n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
+    n[0xA062B76B21937A68ull] = [](const Cells& a, uint64_t* r) { r[0] = g_hasFocus && a[2] == 0; };
+    n[0xCB46515410D66217ull] = [](const Cells&, uint64_t* r) { give(r, g_focus); };
+    n[0x8C63A2329E25363Cull] = [](const Cells& a, uint64_t*) { if (a[2] == 0) g_focus = std::min(13.f, g_focus + std::min(7.f, arg<float>(a, 3))); };
     n[0x582C0998B0981713ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_clock); };
     n[0x8F49AC9944BF22DDull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
     n[0x09692FFDAAB262ACull] = [](const Cells& a, uint64_t* r) { r[0] = 5; ++g_marks; g_marked = arg<Vector3>(a, 1); };
@@ -637,6 +645,17 @@ int main(int argc, char** argv) {
     check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
     tap(VK_RETURN); frames(2);
     check(!g_godMe, "God Mode off again");
+    frames(60);
+    check(g_focus == 4, "Focus is the game's own until it is switched on");
+    on("Infinite Focus"); tap(VK_RETURN); frames(30);
+    check(g_focus == 13, "Infinite Focus fills the meter");
+    for (int i = 0; i < 120; ++i) { g_focus -= 0.2f; frames(1); }
+    check(g_focus > 10, "and keeps it full while it is used");
+    g_hasFocus = false; g_focus = 2; frames(60);
+    check(g_focus == 2, "a character without Focus is left alone");
+    g_hasFocus = true; tap(VK_RETURN); g_focus = 2; frames(60);
+    check(g_focus == 2, "switched off, it drains as usual");
+    on("God Mode");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
@@ -821,6 +840,20 @@ int main(int argc, char** argv) {
     tap(VK_RETURN); frames(2);
     check(!g_godCar && g_carProofs == 0x100, "and is as the game had it when switched off");
     check(!drawn("MPH"), "no speedometer on foot");
+    const Entity other{0x55, 0x66}, mineNow = g_ride;
+    pick("Infinite Fuel"); frames(90);
+    check(g_tank == 25 && g_leastFuel == 0, "Infinite Fuel does nothing on foot");
+    g_inCar = true; frames(5);
+    check(g_tank == 50 && g_leastFuel == 1 && g_fuelOf == g_ride, "in a car the tank is full");
+    g_leastFuel = 0; g_tank = 49; frames(90);
+    check(g_tank == 50 && g_leastFuel == 1, "and filled again when the game takes that off");
+    g_inCar = false; frames(90);
+    check(g_leastFuel == 1, "it stays so when you get out");
+    g_ride = other; g_inCar = true; frames(5);
+    check(g_leastFuel == 1 && g_fuelOf == other, "the next car gets it too");
+    g_inCar = false; tap(VK_RETURN); frames(5);
+    check(g_leastFuel == 0 && g_fuelOf == other, "switched off, fuel runs down as usual");
+    g_ride = mineNow;
     g_inCar = true; g_carSpeed = 44.704f; frames(120);
     check(drawn("100") && drawn("MPH") && drawn("PEAK 100") && drawn("200"), "the speedometer: 100 mph");
     pick("Speedometer");

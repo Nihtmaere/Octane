@@ -121,7 +121,12 @@ void close() {
 
 void tick(double now, void (*key)(DWORD code, bool down)) {
     static Timer look{3.0};
-    if (g_pad == INVALID_HANDLE_VALUE && look.due(now)) open();
+#ifdef OCTANE_TEST
+    const bool real = false;  // the tests bring their own pad: the one on this PC would mix in
+#else
+    const bool real = true;
+#endif
+    if (real && g_pad == INVALID_HANDLE_VALUE && look.due(now)) open();
     // A pad sends hundreds of reports a second: take them all in, so the last one is from now.
     for (int i = 0; i < 64 && g_pad != INVALID_HANDLE_VALUE; ++i) {
         DWORD n = 0;

@@ -5,7 +5,7 @@
 namespace player {
 namespace {
 
-Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo;
+Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_focus;
 Ped g_ped;                      // the ped the options are on: switching character gives another one
 int g_maxWanted = 0;            // the game's own limit, from before Never Wanted
 
@@ -48,6 +48,19 @@ void ignore(const Ped& me, bool on) {
     PLAYER::SET_POLICE_IGNORE_PLAYER(me, on);
 }
 
+// Focus is the special ability in place 0. The game adds only a little at a time and stops at a full meter, so it is topped up faster
+// than it drains. Nothing to undo: what is in the meter stays, and drains as usual. A character who has no Focus yet is left alone.
+void focus(const Ped& me, bool fresh) {
+    constexpr int kFocus = 0;
+    static int s_tell = 0;          // charges until the log says what came of it
+    if (fresh) s_tell = 11;
+    const bool has = PLAYER::IS_SPECIAL_ABILITY_ENABLED(me, kFocus);
+    if (s_tell == 11 || s_tell == 1)
+        note(format("focus: %s, meter %.2f, %s", s_tell == 1 ? "a second later" : "on", PLAYER::VI_GET_PLAYER_SPECIAL_ABILITY_AMOUNT(me, kFocus), has ? "available" : "not available"));
+    if (s_tell) --s_tell;
+    if (has) PLAYER::VI_CHARGE_SPECIAL_ABILITY(me, kFocus, 100.f, TRUE, FALSE);
+}
+
 }  // namespace
 
 void start() {
@@ -57,6 +70,7 @@ void start() {
     config::bind("player.everyone_ignores", &g_ignored.on);
     config::bind("player.never_wanted", &g_neverWanted.on);
     config::bind("player.infinite_ammo", &g_ammo.on);
+    config::bind("player.infinite_focus", &g_focus.on);
 }
 
 menu::Page* page() {
@@ -80,6 +94,7 @@ menu::Page* page() {
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
+        p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.");
         p.open("Wanted Level", &s_wanted, "The police and everyone else.");
         p.open("Movement", &s_movement, "Stamina, falling over, and Noclip.");
         p.open("Cash & Bank", cash::page(), "The wallet and the BuckMe account.");
@@ -106,6 +121,10 @@ void tick(double now) {
     if (g_ammo.step() == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
     const Change wanted = g_neverWanted.step();
     if (wanted != Change::None) neverWanted(me, wanted == Change::On);
+
+    const bool focusOn = g_focus.step() == Change::On;
+    static Timer meter{0.1};
+    if (g_focus.on && (meter.due(now) || focusOn)) focus(me, focusOn || !same);
 
     if (g_noRagdoll.on) standFirm(me, true);  // every frame: one explosion in between is enough to fall
     static Timer timer{0.5};
