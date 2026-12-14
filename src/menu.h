@@ -57,6 +57,8 @@ void start(Page* first);                     // before config::load: binds the m
 void key(DWORD code, bool down, bool repeat);
 void frame(double now);                      // once a frame, on the script fiber
 bool isOpen();
+void close();
+void back();                                 // to the page before this one
 bool types(DWORD code);                      // the key is being typed into the shown page
 void refresh();                              // fill the shown page again before the next frame
 void fillSettings(Page& page);               // the rows of the Settings page

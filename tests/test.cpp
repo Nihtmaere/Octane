@@ -4,6 +4,7 @@
 #include "../src/features.h"
 #include "../src/guard.h"
 #include "../src/pad.h"
+#include "../src/race_logic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -120,6 +121,9 @@ Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_maxStars = 5;
 float g_carSpeed = 0;
+int g_clock = 5000, g_marks = 0;     // the game's clock in milliseconds; markers on the map
+float g_held0 = 1;   // g_held0: the last speed the car was set to
+Vector3 g_marked;
 Vector3 g_pos;
 std::map<uint32_t, float> g_score;
 std::map<uint32_t, int> g_condition;
@@ -127,6 +131,19 @@ float g_bondNow = 40;
 
 void world() {
     auto& n = g_natives;
+    n[0x582C0998B0981713ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_clock); };
+    n[0x8F49AC9944BF22DDull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
+    n[0x09692FFDAAB262ACull] = [](const Cells& a, uint64_t* r) { r[0] = 5; ++g_marks; g_marked = arg<Vector3>(a, 1); };
+    n[0x1DC2B631B0098B0Aull] = [](const Cells& a, uint64_t* r) { r[0] = 1; g_marked = arg<Vector3>(a, 1); };
+    n[0xB8555AB50D3C3625ull] = [](const Cells& a, uint64_t*) { g_marks -= *reinterpret_cast<int*>(a[0]) == 5; };
+    n[0x60ED09180606D50Bull] = [](const Cells& a, uint64_t*) { g_held0 = arg<float>(a, 2); };
+    n[0x3374F13934AF2850ull] = [](const Cells& a, uint64_t* r) {  // a camera 4 m up that looks north
+        const Vector3 at = arg<Vector3>(a, 0);
+        const float away = at.y - g_pos.y + 6, x = 0.5f + (at.x - g_pos.x) / away * 0.6f, y = 0.5f - (at.z - g_pos.z - 4) / away;
+        std::memcpy(reinterpret_cast<void*>(a[2]), &x, 4);
+        std::memcpy(reinterpret_cast<void*>(a[3]), &y, 4);
+        r[0] = away > 1;
+    };
     n[0x6471F11FF69D8A77ull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
@@ -348,12 +365,146 @@ std::vector<uint32_t> testFitting(uint32_t slot) {
     return {};
 }
 
+// ---- Street Races: the arithmetic, from Octane 1.1.0 --------------------------------------------------------------------------------
+namespace sums {
+using namespace race::logic;
+
+Vector3 at(float x, float y, float z = 0) { Vector3 v; v.x = x; v.y = y; v.z = z; return v; }
+bool close(double a, double b, double e) { return std::fabs(a - b) <= e; }
+std::vector<std::string> linesOf(const std::string& s) { return cut(s, '\n'); }
+
+// A 400 x 200 m rectangle of road driven from the middle of its first side, `m` metres along.
+Vector3 onBlock(float m) {
+    m = std::fmod(m, 1200.f);
+    if (m < 200) return at(200 + m, 0);
+    if (m < 400) return at(400, m - 200);
+    if (m < 800) return at(800 - m, 200);
+    if (m < 1000) return at(0, 1000 - m);
+    return at(m - 1000, 0);
+}
+
+void races() {
+    // Crossing a line.
+    Gate g;  // at 0,0 going +y
+    float f = -1;
+    check(crosses(g, at(0, -1), at(0, 3), &f) && close(f, 0.25, 1e-5), "the right way, a quarter into the move");
+    check(!crosses(g, at(0, 3), at(0, -1), &f), "the wrong way doesn't count");
+    check(crosses(g, at(15, -1), at(15, 1), &f) && !crosses(g, at(17, -1), at(17, 1), &f), "16 m to the side, no more");
+    check(!crosses(g, at(0, -1, 12), at(0, 1, 12), &f), "a bridge 12 m above doesn't count");
+    check(!crosses(g, at(0, 0), at(0, 2), &f), "starting on the line isn't crossing it");
+
+    // A straight road: point to point.
+    Recorder rec;
+    rec.start(at(0, 0), 0.5f);
+    for (float y = 0; y <= 1000; y += 0.7f) rec.add(at(0, y));
+    Race p2p;
+    check(rec.finish(at(0, 1000), &p2p) && !p2p.loop, "1 km straight: point to point");
+    check(close(rec.length(), 1000, 4) && close(p2p.length(), 1000, 1), "its length");
+    check(p2p.gates.size() == 8 && close(p2p.gates.back().p.y, 1000, 0.01) && close(p2p.heading, 0.5, 1e-6), "a line every ~160 m, start and finish");
+    Recorder small;
+    small.start(at(0, 0), 0);
+    Race none;
+    check(!small.finish(at(0, 0), &none), "standing still: no race");
+    for (float y = 0; y <= 150; y += 1) small.add(at(0, y));
+    check(!small.finish(at(0, 150), &none), "150 m: too short");
+
+    // Around the block: a circuit, with a line after every corner.
+    rec.start(onBlock(0), 0);
+    for (float m = 0; m <= 1190; m += 0.9f) rec.add(onBlock(m));
+    Race loop;
+    check(rec.finish(onBlock(1190), &loop) && loop.loop && loop.laps == 3, "back at the start: a circuit");
+    check(loop.gates.size() >= 6 && loop.gates.size() <= 12, "its lines");
+    // The same road out and back ends where it started, but facing the other way.
+    rec.start(at(0, 0), 0);
+    for (float y = 0; y <= 500; y += 1) rec.add(at(0, y));
+    for (float y = 500; y >= 5; y -= 1) rec.add(at(4, y));
+    Race back;
+    check(rec.finish(at(4, 5), &back) && !back.loop, "there and back: point to point");
+
+    // Racing the straight at 50 m/s, 60 frames a second: the time doesn't depend on the frames.
+    for (double dt : {1 / 30.0, 1 / 60.0, 1 / 143.0}) {
+        Run run;
+        run.race = &p2p;
+        run.go = 100;
+        double t = 100;
+        Vector3 a = p2p.gates[0].p;
+        while (!run.done() && t < 200) {
+            const Vector3 b = at(5, float((t + dt - 100) * 50));
+            run.step(a, b, t, t + dt);
+            a = b;
+            t += dt;
+        }
+        check(run.done() && int(run.splits.size()) == p2p.total(1) && close(run.splits.back(), 20.0, 0.002), "1 km at 50 m/s: 20.00 s");
+    }
+    // Three laps of the block, cutting no corner; and a car that skips a checkpoint isn't let through.
+    {
+        Run run;
+        run.race = &loop;
+        run.laps = 3;
+        Vector3 a = onBlock(0);
+        float m = 0;
+        while (!run.done() && m < 5000) {
+            const Vector3 b = onBlock(m + 0.5f);
+            run.step(a, b, m / 25.0, (m + 0.5) / 25.0);
+            a = b;
+            m += 0.5f;
+        }
+        check(run.done() && close(run.splits.back(), 3600 / 25.0, 0.2), "three laps: 3.6 km at 25 m/s");
+        check(std::is_sorted(run.splits.begin(), run.splits.end()), "the splits go up");
+        Run skip;
+        skip.race = &p2p;
+        skip.step(at(0, 300), at(0, 400), 0, 1);
+        check(skip.next() == 0, "the second line doesn't count before the first");
+    }
+
+    // Best times: one per laps and vehicle.
+    Record r;
+    r.car = 0xABCDEF0123456789ull;
+    r.carName = "Banshee | GT";
+    for (int i = 1; i <= p2p.total(1); ++i) r.splits.push_back(i * 2.5);
+    r.time = r.splits.back();
+    check(p2p.put(r) && p2p.best(1)->time == r.time && !p2p.best(2), "the first time is the best");
+    Record slow = r;
+    slow.time = slow.splits.back() = r.time + 1;
+    check(!p2p.put(slow) && p2p.records.size() == 1, "a slower one isn't kept");
+    slow.car = 7;
+    check(p2p.put(slow) && p2p.records.size() == 2 && p2p.best(1)->car == r.car, "another vehicle has its own");
+
+    // races.txt: out and in again.
+    p2p.name = "Dock | Run";
+    loop.name = "Block";
+    const std::string text = write({p2p, loop});
+    int dropped = -1;
+    const std::vector<Race> in = read(linesOf(text), &dropped);
+    check(in.size() == 2 && dropped == 0 && in[0].name == "Dock   Run" && in[1].loop && in[1].laps == 3, "both races come back");
+    check(in.size() == 2 && in[0].gates.size() == p2p.gates.size() && in[0].records.size() == 2 && in[0].best(1)->car == r.car &&
+              close(in[0].best(1)->time, r.time, 1e-3), "with their lines and times");
+    check(write(in) == text, "writing it again gives the same file");
+    const std::vector<Race> odd = read({"", "gate|1|2|3|0|1", "race|Broken|0|0|1", "gate|nan|0|0|0|1", "gate|0|0|0|0|1", "gate|9|9|0|0|1",
+                                        "race|One line|0|0|1", "gate|0|0|0|0|1", "race|Good|0|0|1", "gate|0|0|0|0|1", "gate|0|300|0|0|2",
+                                        "best|1|1|X|3,nonsense", "best|1|1|X|12.5", "hello"}, &dropped);
+    check(odd.size() == 1 && odd[0].name == "Good" && odd[0].records.size() == 1 && dropped == 3, "damaged lines are left out, the rest stays");
+
+    check(timeText(83.456) == "1:23.45" && timeText(0) == "0:00.00" && timeText(3723.5) == "1:02:03.50", "times as text");
+    check(gapText(-0.314) == "-0.31" && gapText(1.2) == "+1.20", "gaps as text");
+}
+
+}  // namespace sums
+
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "pad")) return watchPad();
     const bool pictures = argc > 1;
     DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
     CreateDirectoryW((hook::folder() + L"Octane").c_str(), nullptr);
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
+    const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
+    std::filesystem::remove(races);
+    std::filesystem::create_directories(oldRaces.parent_path());
+    std::ofstream(oldRaces) << "race|Dock Run|0|0.5|1\ngate|0|0|12|0|1\ngate|0|200|12|0|1\ngate|0|400|12|0|1\nbest|1|3907B800D6180FB1|Pmp700|4.5,9\n";
+    const auto read = [&races] {
+        std::ifstream f(races, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
     const uint32_t jason = joaat("jason");
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
     g_score[jason] = -26;
@@ -368,6 +519,7 @@ int main(int argc, char** argv) {
     check(g_drawn.empty(), "nothing is drawn while the menu is closed");
     pads();
 
+    sums::races();
     tap(VK_F12);
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
@@ -696,6 +848,77 @@ int main(int argc, char** argv) {
     check(g_cash == 100 && g_said.size() == talk, "refused: it stays quiet");
     tap(VK_UP); tap(VK_RETURN); frames(30);
     check(said("The game added no cash: try again in a moment, outside a mission"), "by hand it says so");
+
+    // Street Races, on a straight road to the north.
+    const auto drive = [](float metres, float speed) {  // metres a second, 60 frames a second
+        for (float m = 0; m < metres; m += speed / 60) {
+            g_pos.y += speed / 60;
+            g_clock += 17;
+            frames(1);
+        }
+    };
+    for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+    check(read().find("race|Dock Run|0|0.50000|1") != std::string::npos, "the races of Octane 1.x come along");
+    g_inCar = false;
+    pick("Street Races");
+    check(drawn("YOUR RACES") && drawn("Dock Run") && drawn("0:09.00"), "Street Races lists them with their best time");
+    if (pictures) picture("races");
+    pick("Record a Route");
+    check(said("Get in the driver's seat first"), "on foot it only says so");
+    g_inCar = true; g_loaded = true;
+    g_pos = game::vec(50, 0, 12);
+    tap(VK_RETURN); frames(1);
+    check(drawn("Finish Recording") && drawn("RECORDING   0 m"), "recording");
+    drive(500, 30);
+    if (pictures) picture("recording");
+    pick("Finish Recording"); frames(1);
+    check(drawn("Race 2") && read().find("race|Race 2|0|") != std::string::npos, "a recorded route is saved");
+    pick("Race 2");
+    check(drawn("HOME  >  STREET RACES  >  RACE 2") && drawn("None yet") && drawn("Race"), "its page");
+    tap(VK_RETURN); frames(3);
+    check(g_pos.x == 50 && g_pos.y < 1 && !g_frozen && drawn("3") && drawn("0:00.00") && !drawn("Race Again"), "on the start line, the menu closes, 3");
+    check(g_marks == 1 && g_marked.y > 150, "the first checkpoint is on the map");
+    g_held0 = 1; g_carSpeed = 5; g_clock += 16; frames(1);
+    check(g_held0 == 0, "held on the line until GO");
+    if (pictures) picture("countdown");
+    g_clock += 3000; frames(1);
+    check(drawn("GO!") && drawn("CHECKPOINT 1 / 3"), "GO");
+    g_held0 = 1; g_clock += 16; frames(1);
+    check(g_held0 == 1, "and let go");
+    const int began = g_clock;
+    drive(200, 40);
+    check(drawn("CHECKPOINT 2 / 3") && g_marked.y > 300, "a checkpoint");
+    if (pictures) picture("racing");
+    drive(310, 40);
+    check(drawn("NEW BEST TIME") && g_marks == 0, "the finish");
+    if (pictures) picture("result");
+    check(g_clock - began > 12000, "the clock ran");
+    const std::string first = read();
+    check(first.find("best|1|") != std::string::npos, "the best time is saved");
+    frames(700);
+    check(g_drawn.empty() || !drawn("NEW BEST TIME"), "the result goes away");
+    tap(VK_F12);
+    tap(VK_BACK); on("Race Again"); tap(VK_RETURN); frames(3);
+    g_clock += 3000; frames(1);
+    drive(200, 20);
+    const auto behind = [] { for (const std::string& t : g_drawn) if (t.find("   +") != std::string::npos) return true; return false; };
+    check(behind(), "the second time it says how far behind you are");
+    frames(60);
+    check(!drawn("CHECKPOINT 2 / 3"), "nothing is drawn while the game is paused");
+    g_clock += 16; g_inCar = false; frames(200);
+    check(said("Race stopped: you left the vehicle") && g_marks == 0, "leaving the vehicle ends it");
+    g_inCar = true;
+    tap(VK_F12); pick("Race 2"); pick("Rename");
+    for (const char c : std::string("BEACH RUN")) tap(DWORD(c));
+    if (pictures) picture("rename");
+    tap(VK_RETURN); frames(1);
+    check(read().find("race|Beach Run|") != std::string::npos && drawn("HOME  >  STREET RACES  >  BEACH RUN"), "Rename");
+    if (pictures) picture("race");
+    pick("Delete Race");
+    check(said("Press again to delete this race") && drawn("Delete Race"), "deleting asks first");
+    tap(VK_RETURN); frames(1);
+    check(!drawn("Beach Run") && drawn("Dock Run") && read().find("Beach Run") == std::string::npos, "Delete Race");
+    g_inCar = false;
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

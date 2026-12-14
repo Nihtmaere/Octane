@@ -167,6 +167,13 @@ uint64_t modelKey(const char* name) {
     return mix(h1) + mix(h2);
 }
 
+std::string nameOf(uint64_t key) {
+    for (const Kind& kind : kKinds)
+        for (int i = 0; i < kind.count; ++i)
+            if (modelKey(kind.models[i].model) == key) return kind.models[i].name;
+    return "";
+}
+
 void start() {
     config::bind("spawner.get_in", &g_getIn);
     config::bind("spawner.replace", &g_replace);

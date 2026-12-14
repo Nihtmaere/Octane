@@ -24,19 +24,6 @@ Vehicle g_car;
 float g_speed = 0, g_shown = 0, g_peak = 0;            // metres a second
 double g_last = 0;
 
-// A picture keeps its shape only if the window's is known.
-float windowShape() {
-    static float s_shape = 16.f / 9.f;
-    const HWND window = GetForegroundWindow();
-    DWORD process = 0;
-    RECT r;
-    GetWindowThreadProcessId(window, &process);
-    if (process == GetCurrentProcessId() && GetClientRect(window, &r) && r.right > 0 && r.bottom > 0) s_shape = float(r.right) / float(r.bottom);
-    return s_shape;
-}
-
-void write(const std::string& text, float x, float middle, float size, uint32_t color) { drawText(text.c_str(), x, middle - size * 0.74f, size, color, 1); }
-
 void draw() {
     static int s_face = -1, s_pieces[kPieces];
     static bool s_loaded = false;
@@ -45,7 +32,7 @@ void draw() {
         for (int i = 0; i < kPieces; ++i) s_pieces[i] = createTexture(format("Octane\\dial\\seg_%02d.png", i).c_str());
     }
     s_loaded = true;
-    const float shape = windowShape(), size = kSize[g_size], w = size / shape;
+    const float shape = hud::shape(), size = kSize[g_size], w = size / shape;
     const float x = g_place == 1 ? 0.5f - w / 2 : 1.f - w - 0.026f / shape, y = g_place == 2 ? 0.045f : 0.955f - size;
     const auto around = [&](float part, float radius, float* px, float* py) {
         const float a = (kStart + kSweep * part) * 0.01745329f;
@@ -64,11 +51,11 @@ void draw() {
     }
     for (int i = 0; i <= kMarks; ++i) {
         around(float(i) / float(kMarks), 0.295f, &px, &py);
-        write(format("%d", step * i), px, py, 0.056f * size, kGrey);
+        hud::write(format("%d", step * i), px, py, 0.056f * size, kGrey);
     }
-    write(format("%.0f", speed), x + w / 2, y + size * 0.49f, 0.2f * size, kWhite);
-    write(g_unit ? "KM/H" : "MPH", x + w / 2, y + size * 0.625f, 0.062f * size, kCyan);
-    write(format("PEAK %.0f", g_peak * kPerMetre[g_unit]), x + w / 2, y + size * 0.86f, 0.056f * size, kGrey);
+    hud::write(format("%.0f", speed), x + w / 2, y + size * 0.49f, 0.2f * size, kWhite);
+    hud::write(g_unit ? "KM/H" : "MPH", x + w / 2, y + size * 0.625f, 0.062f * size, kCyan);
+    hud::write(format("PEAK %.0f", g_peak * kPerMetre[g_unit]), x + w / 2, y + size * 0.86f, 0.056f * size, kGrey);
 }
 
 }  // namespace

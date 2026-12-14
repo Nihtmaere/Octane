@@ -359,6 +359,12 @@ void start(Page* first) {
 }
 
 bool isOpen() { return g_open; }
+void close() { if (g_open) setOpen(false); }
+void back() {
+    if (g_path.size() < 2) return;
+    g_path.pop_back();
+    g_refill = true;
+}
 bool types(DWORD code) {
     return g_open && !g_askDone && g_path.back()->typing && ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9') || code == VK_SPACE);
 }

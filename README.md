@@ -9,6 +9,8 @@ scratch and still in development.
 - **Weapons:** every weapon in the game, infinite ammo, refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable. Search finds a vehicle by name, and right marks it as a favorite.
+- **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
+  (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship

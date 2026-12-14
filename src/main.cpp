@@ -14,6 +14,7 @@ void fillHome(menu::Page& p) {
     p.open("Vehicle", vehicle::page(), "Repair and protect the one you're in, and the speedometer.");
     p.open("Spawn Vehicle", spawner::page(), "Over 300 vehicles, by name or by kind.");
     if (hook::canChangeParts()) p.open("Mod Shop", shop::page(), "Paint, body, wheels and upgrades for the vehicle you're in.");
+    p.open("Street Races", race::page(), "Record a route by driving it, then race the clock.");
     p.open("Teleport", teleport::page(), "To your waypoint, and back.");
     p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
 }
@@ -30,7 +31,7 @@ void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     const bool press = !isUp && !wasDown;
     const bool typed = menu::types(code);  // a letter for the search isn't a key to fly with
     hook::setKeyDown(int(code), !isUp && !typed);
-    if (press && !typed && !menu::askingKey() && noclip::key(code)) return;
+    if (press && !typed && !menu::askingKey() && (noclip::key(code) || race::key(code))) return;
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
@@ -51,6 +52,7 @@ void script() {
     vehicle::start();
     spawner::start();
     speedo::start();
+    race::start();
     story::start();
     config::load();
     bool greeted = false;
@@ -67,6 +69,7 @@ void script() {
             vehicle::tick(now);
             speedo::tick(now);
             teleport::tick(now);
+            race::tick(now);
             story::tick(now);
             guard::tick(now);
         }

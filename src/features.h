@@ -48,12 +48,22 @@ namespace spawner {
 void start();
 menu::Page* page();
 uint64_t modelKey(const char* name);
+std::string nameOf(uint64_t key);  // of a model; empty when the list doesn't have it
 }  // namespace spawner
 
 namespace teleport {
 menu::Page* page();
+bool busy();
+bool toSpot(const Vector3& at, float heading, bool remember);  // exactly there, facing that way. `remember`: Back undoes it
 void tick(double now);
 }  // namespace teleport
+
+namespace race {
+void start();
+menu::Page* page();
+bool key(DWORD code);           // true: it was the race key
+void tick(double now);
+}  // namespace race
 
 namespace story {
 void start();

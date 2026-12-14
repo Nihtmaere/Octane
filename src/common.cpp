@@ -147,10 +147,30 @@ void script() {
 }
 }  // namespace later
 
+namespace hud {
+float shape() {
+    static float s_shape = 16.f / 9.f;
+    const HWND window = GetForegroundWindow();
+    DWORD process = 0;
+    RECT r;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId() && GetClientRect(window, &r) && r.right > 0 && r.bottom > 0) s_shape = float(r.right) / float(r.bottom);
+    return s_shape;
+}
+void write(const std::string& text, float x, float middle, float size, uint32_t color, int align) {
+    drawText(text.c_str(), x, middle - size * 0.74f, size, color, align);
+}
+}  // namespace hud
+
 namespace game {
 
 Ped me() { return PLAYER::PLAYER_PED_ID(); }
 Vehicle myVehicle() { return PED::GET_VEHICLE_PED_IS_USING(me(), FALSE); }
+Vehicle driving() {
+    const Vehicle v = myVehicle();
+    const Ped self = me();
+    return v.valid() && VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == self ? v : Vehicle{};
+}
 Entity mover() {
     const Vehicle v = myVehicle();
     return v.valid() ? v : me();

@@ -16,25 +16,30 @@ Vector3 g_from, g_to;
 double g_until = 0;
 bool g_haveBack = false;
 Vector3 g_back;                 // where the last trip started
+bool g_exact = false, g_remember = true;  // to a spot and a direction, instead of the ground at a waypoint
+float g_heading = 0;
 
 void place(const Entity& e, const Vector3& at) { ENTITY::SET_ENTITY_COORDS_NO_OFFSET(e, at, FALSE, FALSE, FALSE, -1.f); }
 
-void go(const Vector3& to) {
-    if (g_going) return say("Already on the way");
+bool go(const Vector3& to) {
+    if (g_going) return say("Already on the way"), false;
     g_body = game::mover();
-    if (!g_body.valid()) return;
+    if (!g_body.valid()) return false;
+    g_exact = false;
+    g_remember = true;
     g_from = game::position(g_body);
     g_to = to;
     g_until = seconds() + kPatience;
     g_going = true;
     ENTITY::FREEZE_ENTITY_POSITION(g_body, TRUE);
+    return true;
 }
 
 void arrive(const Vector3& at, const char* message) {
     place(g_body, at);
     ENTITY::FREEZE_ENTITY_POSITION(g_body, FALSE);
     g_going = false;
-    say(message);
+    if (message) say(message);
 }
 
 void toWaypoint() {
@@ -59,16 +64,39 @@ menu::Page* page() {
     return &s_page;
 }
 
+bool busy() { return g_going; }
+
+bool toSpot(const Vector3& at, float heading, bool remember) {
+    if (!go(at)) return false;
+    g_exact = true;
+    g_remember = remember;
+    g_heading = heading;
+    return true;
+}
+
 void tick(double now) {
     if (!g_going) return;
     if (!ENTITY::DOES_ENTITY_EXIST(g_body)) {
         g_going = false;
         return;
     }
+    float z = 0;
+    if (g_exact) {
+        place(g_body, g_to);
+        ENTITY::SET_ENTITY_ROTATION(g_body, game::vec(0, 0, g_heading), 2, TRUE);
+        STREAMING::REQUEST_COLLISION_AT_COORD(g_to);
+        // The road right under it has to be there, not just any ground.
+        if (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(g_body) && game::ground(game::vec(g_to.x, g_to.y, g_to.z + 2), &z) && g_to.z - z < 5) {
+            if (g_remember) g_back = g_from;
+            g_haveBack = g_haveBack || g_remember;
+            return arrive(g_to, nullptr);
+        }
+        if (now > g_until) arrive(g_from, nullptr);
+        return;
+    }
     const Vector3 hold = game::vec(g_to.x, g_to.y, std::max(kHold, g_to.z + 20.f));
     place(g_body, hold);
     STREAMING::REQUEST_COLLISION_AT_COORD(hold);
-    float z = 0;
     if (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(g_body) && game::ground(game::vec(hold.x, hold.y, hold.z + 200.f), &z)) {
         g_back = g_from;
         g_haveBack = true;

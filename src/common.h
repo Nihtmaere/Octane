@@ -72,9 +72,16 @@ void load();
 void tick(double now);
 }  // namespace config
 
+// Drawing on the screen: 0..1 across the window and down it.
+namespace hud {
+float shape();                  // the window's width for its height: what is round stays round
+void write(const std::string& text, float x, float middle, float size, uint32_t color, int align = 1);  // `middle`: of the letters
+}  // namespace hud
+
 namespace game {
 Ped me();
 Vehicle myVehicle();            // none when on foot
+Vehicle driving();              // the one you drive: none as a passenger
 Entity mover();                 // the vehicle you're in, else you
 Vector3 vec(float x, float y, float z);
 Vector3 position(const Entity& e);
