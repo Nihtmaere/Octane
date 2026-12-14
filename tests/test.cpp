@@ -82,6 +82,7 @@ float g_health[3] = {1, 0.9f, 0.8f};  // the car's engine, body and tank
 uint32_t g_carProofs = 0x100;
 VhPad g_padNow{};
 int g_cash = 146;
+int64_t g_bank = 50000;
 bool g_cashRefused = false;
 bool g_padOn = false;
 bool g_visible = true;
@@ -220,6 +221,8 @@ std::string settings() {
 }
 
 }  // namespace
+
+int64_t testBank(int64_t amount) { return g_bank = std::min<int64_t>(100000, g_bank + amount); }
 
 bool pad::testState(VhPad* out) {
     if (g_padOn) *out = g_padNow;
@@ -629,7 +632,6 @@ int main(int argc, char** argv) {
     while (!drawn("God Mode")) { tap(VK_RETURN); if (!drawn("God Mode")) { tap(VK_BACK); tap(VK_DOWN); } }
     tap(VK_UP); tap(VK_UP);
     check(drawn("Fill Wallet") && drawn("$146"), "the wallet");
-    if (pictures) picture("cash");
     tap(VK_RETURN); frames(20);
     check(g_cash == 20000 && said("Your wallet has $20,000 now") && drawn("$20,000"), "Fill Wallet");
     tap(VK_RETURN); frames(5);
@@ -639,6 +641,18 @@ int main(int argc, char** argv) {
     check(g_cash == 6000, "Keep Wallet Full waits until you run low");
     g_cash = 4000; frames(200);
     check(g_cash == 20000, "and then fills it");
+    tap(VK_UP); tap(VK_UP);
+    check(drawn("Add to BuckMe") && drawn("< $100,000 >") && drawn("$50,000"), "BuckMe, and how much");
+    if (pictures) picture("cash");
+    tap(VK_RETURN); frames(5);
+    check(g_bank == 100000 && said("$50,000 added: your BuckMe account is at its limit now"), "only what fits is added");
+    tap(VK_RETURN); frames(5);
+    check(said("Your BuckMe account is at its limit"), "a full account is said");
+    g_bank = 0;
+    for (int i = 0; i < 4; ++i) tap(VK_LEFT);
+    tap(VK_RETURN); frames(5);
+    check(g_bank == 1000 && said("$1,000 added to BuckMe"), "a small amount");
+    tap(VK_DOWN); tap(VK_DOWN);
     g_cashRefused = true; g_cash = 100;
     const size_t talk = g_said.size();
     frames(1200);
