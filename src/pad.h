@@ -4,6 +4,7 @@
 #include "common.h"
 
 namespace pad {
+extern bool lookForPads;      // the tests bring their own pad: the one on this PC would mix in
 // One report from the pad as an Xbox-style state (cross is A, circle is B). False: not a report with buttons in it.
 bool decode(const uint8_t* report, size_t length, bool dualSense, VhPad* out);
 // Looks for a pad, takes in what it sent since the last frame and tells `key` about every button that changed.

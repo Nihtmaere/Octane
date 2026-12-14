@@ -599,6 +599,7 @@ int main(int argc, char** argv) {
     g_condition[jason] = 1;
     world();
     gameImage();
+    pad::lookForPads = false;
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
     g_host = ConvertThreadToFiber(nullptr);
     for (auto s : g_scripts) g_fibers.push_back(CreateFiber(1 << 20, fiberMain, reinterpret_cast<void*>(s)));
