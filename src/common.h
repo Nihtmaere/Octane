@@ -64,6 +64,7 @@ namespace config {
 void bind(const char* name, bool* value);
 void bind(const char* name, int* value, int low, int high);
 void bind(const char* name, float* value, float low, float high);
+void bind(const char* name, std::string* value);  // one line of text
 void load();
 void tick(double now);
 }  // namespace config

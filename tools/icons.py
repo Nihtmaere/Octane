@@ -1,4 +1,5 @@
 """Draws the small button pictures of the menu's footer into data/Octane/icons (needs Pillow)."""
+import math
 import os
 from PIL import Image, ImageDraw, ImageFont
 
@@ -77,6 +78,11 @@ def enter(pen):
     pen.polygon(((104, 290), (214, 206), (214, 374)), WHITE)
 
 
+def star(pen):
+    points = [(256 + r * math.sin(i * math.pi / 5), 274 - r * math.cos(i * math.pi / 5)) for i in range(10) for r in (236 if i % 2 == 0 else 100,)]
+    pen.polygon(points, (25, 240, 255, 255))
+
+
 def back(pen):
     key(pen)
     line(pen, ((140, 256), (396, 256)), WHITE, 40)
@@ -86,6 +92,6 @@ def back(pen):
 for name, paint in {
     'cross': cross, 'circle': circle, 'a': letter('A', (122, 214, 92, 255)), 'b': letter('B', (255, 102, 102, 255)),
     'pad_updown': dpad(True), 'pad_sides': dpad(False), 'key_updown': keys(True), 'key_sides': keys(False),
-    'key_enter': enter, 'key_back': back,
+    'star': star, 'key_enter': enter, 'key_back': back,
 }.items():
     icon(name, paint)

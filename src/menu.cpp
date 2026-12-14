@@ -9,12 +9,13 @@
 namespace menu {
 namespace {
 
-enum class Nav { Up, Down, Left, Right, Pick, Back, Toggle };
+enum class Nav { Up, Down, Left, Right, Pick, Back, Toggle, Type, Erase };
+struct Press { Nav nav; char letter; };
 
 // ---- state ------------------------------------------------------------------------------------------------------------
 Page* g_first = nullptr;
 std::vector<Page*> g_path;   // the pages you went through; the last one is shown
-std::deque<Nav> g_queue;     // filled by the key handler, used up by frame(): natives only run there
+std::deque<Press> g_queue;     // filled by the key handler, used up by frame(): natives only run there
 bool g_open = false, g_refill = false;
 bool g_shoulder = false;     // the pad's RB is held
 bool g_onPad = false;        // the last press came from a pad: the footer shows its buttons
@@ -83,10 +84,23 @@ void setOpen(bool open) {
     show(*g_path.back());
 }
 
-void act(Nav nav) {
+// After a letter more or less: the cursor goes to the best match, so Enter picks it.
+void typed(Page& p) {
+    show(p);
+    p.top = 0;
+    p.cursor = !g_onPad && p.rows.size() > 1 && !p.rows[1].quiet && !p.typing->empty() ? 1 : 0;
+}
+
+void act(Nav nav, char letter) {
     if (nav == Nav::Toggle) return setOpen(!g_open);
     if (!g_open) return;
     Page& p = *g_path.back();
+    if (nav == Nav::Type || nav == Nav::Erase) {
+        if (!p.typing) return;
+        if (nav == Nav::Type && p.typing->size() < 20 && (letter != ' ' || !p.typing->empty())) p.typing->push_back(letter);
+        if (nav == Nav::Erase && !p.typing->empty()) p.typing->pop_back();
+        return typed(p);
+    }
     if (nav == Nav::Back) {
         if (g_path.size() == 1) return setOpen(false);
         g_path.pop_back();
@@ -123,6 +137,7 @@ bool isPad(DWORD code) { return code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT
 
 void keepKeysFromGame() {
     blockGameInput(VH_BLOCK_PAD_NAV);
+    if (g_path.back()->typing) blockGameInput(VH_BLOCK_KEYBOARD);
     // Walking and looking around stay possible, and so does driving: in a vehicle R2 and L2 are the gas and the brake.
     guard::hold(guard::kButtons | (game::myVehicle().valid() ? 0u : uint32_t(guard::kTriggers)));
     bool single = true;
@@ -174,9 +189,9 @@ void drawFooter(const Page& p, float y) {
     const Row* row = p.rows.empty() || p.rows[size_t(p.cursor)].quiet ? nullptr : &p.rows[size_t(p.cursor)];
     const struct { const char* label; bool works; } hints[4] = {
         {"Move", p.rows.size() > 1},
-        {"Change", row && row->turn},
+        {row && row->star ? "Favorite" : "Change", row && row->turn},
         {"Select", row && (row->pick || row->target)},
-        {g_path.size() > 1 ? "Back" : "Close", true},
+        {!g_onPad && p.typing && !p.typing->empty() ? "Erase" : g_path.size() > 1 ? "Back" : "Close", true},
     };
     const int set = int(input());
     constexpr float kIcon = 0.0125f, kAt[4] = {0, 0.0575f, 0.1215f, 0.1810f};  // even gaps between the four
@@ -193,7 +208,7 @@ void drawFooter(const Page& p, float y) {
 }
 
 void draw() {
-    static const int s_banner = createTexture("Octane\\banner.png");
+    static const int s_banner = createTexture("Octane\\banner.png"), s_star = createTexture("Octane\\icons\\star.png");
     Page& p = *g_path.back();
     const int n = int(p.rows.size());
     p.top = std::clamp(p.top, std::max(0, p.cursor - kRowsShown + 1), std::max(0, p.cursor));
@@ -221,8 +236,16 @@ void draw() {
         } else {
             drawRect(g_x, y + kRowH - 0.001f, kWidth, 0.001f, kFaint);
         }
-        drawText(row.label.c_str(), g_x + kPad, y + 0.0065f, kText, row.quiet ? kDim : kWhite, 0);
-        const float right = g_x + kWidth - kPad;
+        const std::string caret = row.field && std::fmod(seconds(), 1.0) < 0.5 ? "|" : "";
+        drawText((row.label + caret).c_str(), g_x + kPad, y + 0.0065f, kText, row.field ? kCyan << 8 | 0xFF : row.quiet ? kDim : kWhite, 0);
+        float right = g_x + kWidth - kPad;
+        if (row.star && (here || row.star())) {  // dimmed on the row you are on: what Left and Right would change
+            constexpr float kStar = 0.0115f;
+            right -= kStar;
+            if (s_star >= 0) drawImage(s_star, right, y + 0.0078f, kStar, 0, row.star() ? 1.f : 0.25f);
+            else if (row.star()) drawText("*", right, y + 0.0065f, kText, kCyan << 8 | 0xFF, 0);
+            right -= 0.005f;
+        }
         if (row.toggle) {
             const float w = 0.021f, h = 0.018f, bx = right - w, by = y + (kRowH - h) / 2;
             if (*row.toggle) gradient(bx, by, w, h, 0xFF);
@@ -230,7 +253,7 @@ void draw() {
             drawRect(*row.toggle ? bx + w - 0.0095f : bx + 0.0015f, by + 0.0025f, 0.008f, h - 0.005f, kWhite);
         } else if (row.value) {
             const std::string v = row.value();
-            drawText((here && row.turn ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
+            drawText((here && row.turn && !row.star ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
         } else if (row.target) {
             drawText(">", right, y + 0.0065f, kText, kDim, 2);
         }
@@ -303,6 +326,9 @@ void start(Page* first) {
 }
 
 bool isOpen() { return g_open; }
+bool types(DWORD code) {
+    return g_open && !g_askDone && g_path.back()->typing && ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9') || code == VK_SPACE);
+}
 Input input() { return !g_onPad ? Input::Keyboard : pad::playStation() ? Input::PlayStation : Input::Xbox; }
 void refresh() { g_refill = true; }
 bool askingKey() { return bool(g_askDone); }
@@ -328,13 +354,17 @@ void key(DWORD code, bool down, bool repeat) {
         done(code == VK_ESCAPE ? 0 : int(code));
         return;
     }
+    if (types(code)) return g_queue.push_back({Nav::Type, char(code)});
     if (int(code) == g_menuKey || (code == VK_GAMEPAD_DPAD_LEFT && g_shoulder)) {
-        g_queue.push_back(Nav::Toggle);
+        g_queue.push_back({Nav::Toggle, 0});
         return;
     }
     Nav nav;
-    if (!g_open || !navOf(code, &nav)) return;
-    g_queue.push_back(nav);
+    if (!g_open) return;
+    const std::string* typing = g_path.back()->typing;
+    if (typing && (code == VK_GAMEPAD_X || (code == VK_BACK && !typing->empty()))) nav = Nav::Erase;
+    else if (!navOf(code, &nav)) return;
+    g_queue.push_back({nav, 0});
     if (nav != Nav::Pick && nav != Nav::Back) {
         g_heldKey = int(code);
         g_heldNav = nav;
@@ -344,13 +374,13 @@ void key(DWORD code, bool down, bool repeat) {
 
 void frame(double now) {
     if (g_heldKey && now >= g_heldNext) {
-        g_queue.push_back(g_heldNav);
+        g_queue.push_back({g_heldNav, 0});
         g_heldNext = now + 0.07;
     }
     while (!g_queue.empty()) {
-        const Nav nav = g_queue.front();
+        const Press press = g_queue.front();
         g_queue.pop_front();
-        act(nav);
+        act(press.nav, press.letter);
     }
     if (!g_open) {
         if (now < g_quietUntil) keepKeysFromGame();

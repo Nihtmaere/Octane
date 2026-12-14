@@ -2,6 +2,8 @@
 #include "features.h"
 #include "models.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <vector>
 
@@ -11,6 +13,9 @@ namespace {
 constexpr int kKindCount = int(sizeof kKinds / sizeof *kKinds);
 
 bool g_getIn = true, g_replace = true, g_noTracker = true;
+std::string g_favorites;        // names of models, with a comma after each
+std::string g_search;
+int g_letter = 0;               // the one a pad would add next, of those that can come
 std::vector<Vehicle> g_made;    // oldest first
 
 // Natives that take a model want the game's whole 64-bit key; the SDK's list still cuts it to 32.
@@ -88,11 +93,104 @@ void make(const Model& m, const Kind& kind) {
 
 menu::Page g_pages[kKindCount];
 
+bool isFavorite(const Model& m) { return ("," + g_favorites).find("," + std::string(m.model) + ",") != std::string::npos; }
+
+void setFavorite(const Model& m, bool on) {
+    if (on == isFavorite(m)) return;
+    const std::string entry = std::string(m.model) + ",";
+    if (on) g_favorites += entry;
+    else g_favorites.erase(("," + g_favorites).find("," + entry), entry.size());
+}
+
+menu::Row& vehicle(menu::Page& p, const Model* m, const Kind* kind) {
+    menu::Row& row = p.button(m->name, "", [m, kind] { later::run([m, kind] { make(*m, *kind); }); });
+    row.star = [m] { return isFavorite(*m); };
+    row.turn = [m](int by) { setFavorite(*m, by > 0); };
+    return row;
+}
+
 void fillKind(menu::Page& p, const Kind& kind) {
-    for (int i = 0; i < kind.count; ++i) {
-        const Model* m = &kind.models[i];
-        p.button(m->name, "", [m, &kind] { later::run([m, &kind] { make(*m, kind); }); });
+    for (int i = 0; i < kind.count; ++i) vehicle(p, &kind.models[i], &kind);
+}
+
+void fillFavorites(menu::Page& p) {  // in the order you added them; one you take off stays here until you leave
+    for (size_t at = 0, end; (end = g_favorites.find(',', at)) != std::string::npos; at = end + 1)
+        for (const Kind& kind : kKinds)
+            for (int i = 0; i < kind.count; ++i)
+                if (g_favorites.compare(at, end - at, kind.models[i].model) == 0) vehicle(p, &kind.models[i], &kind).value = [&kind] { return std::string(kind.title); };
+    if (p.rows.empty()) p.text("Press right on a vehicle to add it");
+}
+
+// Small letters and digits only: "8F", "8-f" and "8 f" are the same to the search.
+std::string plain(const std::string& text) {
+    std::string out;
+    for (const char c : text) if (std::isalnum(static_cast<unsigned char>(c))) out += char(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+// How well a name answers: 0 starts with it, 1 a word of it does, 2 has it somewhere, 3 only the game's own name does, 4 not at all.
+int rank(const Model& m, const std::string& wanted) {
+    const std::string name = m.name;
+    if (plain(name).compare(0, wanted.size(), wanted) == 0) return 0;
+    for (size_t i = name.find(' '); i != std::string::npos; i = name.find(' ', i + 1))
+        if (plain(name.substr(i)).compare(0, wanted.size(), wanted) == 0) return 1;
+    if (plain(name).find(wanted) != std::string::npos) return 2;
+    return plain(m.model).find(wanted) != std::string::npos ? 3 : 4;
+}
+
+void fillSearch(menu::Page& p) {
+    struct Hit { int rank; const Model* model; const Kind* kind; };
+    const std::string wanted = plain(g_search);
+    std::vector<Hit> hits;
+    std::string next;  // the letters that still lead somewhere
+    for (const Kind& kind : kKinds)
+        for (int i = 0; i < kind.count; ++i) {
+            const Model* m = &kind.models[i];
+            const int r = rank(*m, wanted);
+            if (r == 4) continue;
+            hits.push_back({r, m, &kind});
+            const std::string name = plain(m->name);
+            for (size_t at = name.find(wanted); at != std::string::npos && at + wanted.size() < name.size(); at = name.find(wanted, at + 1)) {
+                next += name[at + wanted.size()];
+                if (wanted.empty()) break;  // nothing yet: first letters
+            }
+        }
+    std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) {
+        return a.rank != b.rank ? a.rank < b.rank : std::strcmp(a.model->name, b.model->name) < 0;
+    });
+    std::sort(next.begin(), next.end());
+    next.erase(std::unique(next.begin(), next.end()), next.end());
+
+    const bool pad = menu::input() != menu::Input::Keyboard;
+    menu::Row& field = p.text(!g_search.empty() ? g_search : pad ? "Pick letters" : "Type a name");
+    field.quiet = false;
+    field.field = true;
+    if (!pad) {
+        field.help = "Type part of a name. Enter spawns the vehicle you are on, the arrows move through the list.";
+    } else {
+        field.help = std::string("Left and right choose a letter, ") + (menu::input() == menu::Input::Xbox ? "A adds it, X" : "cross adds it, square") +
+                     " takes the last one off. Only letters that still lead to a vehicle are offered.";
+        if (!next.empty()) {
+            const int n = int(next.size());
+            g_letter = std::clamp(g_letter, 0, n - 1);
+            field.turn = [n](int by) { g_letter = (g_letter + by + n) % n; };
+            field.value = [next] { return std::string(1, char(std::toupper(static_cast<unsigned char>(next[size_t(g_letter)])))); };
+            field.pick = [next] {
+                g_search += char(std::toupper(static_cast<unsigned char>(next[size_t(g_letter)])));
+                g_letter = 0;
+                menu::refresh();
+            };
+        }
     }
+    if (!field.value) {
+        const int n = int(hits.size());
+        field.value = [n] { return format("%d found", n); };
+    }
+    for (const Hit& hit : hits) {
+        const Kind* kind = hit.kind;
+        vehicle(p, hit.model, kind).value = [kind] { return std::string(kind->title); };
+    }
+    if (hits.empty()) p.text("No vehicle has that name");
 }
 
 }  // namespace
@@ -132,12 +230,25 @@ void start() {
     config::bind("spawner.get_in", &g_getIn);
     config::bind("spawner.replace", &g_replace);
     config::bind("spawner.no_tracker", &g_noTracker);
+    config::bind("spawner.favorites", &g_favorites);
 }
 
 void row(menu::Page& page) {
-    static menu::Page s_page;
+    static menu::Page s_page, s_search, s_favorites;
+    s_search.title = "Search Vehicles";
+    s_search.typing = &g_search;
+    s_search.fill = fillSearch;
+    s_favorites.title = "Favorite Vehicles";
+    s_favorites.fill = fillFavorites;
     s_page.title = "Spawn Vehicle";
     s_page.fill = [](menu::Page& p) {
+        p.open("Search", &s_search, "Finds a vehicle by its name.").pick = [] {
+            g_search.clear();
+            g_letter = 0;
+        };
+        p.open("Favorites", &s_favorites, "The vehicles you marked: press right on one in any list, left to take it off.").value = [] {
+            return format("%d", int(std::count(g_favorites.begin(), g_favorites.end(), ',')));
+        };
         p.toggle("Get In", &g_getIn, "You sit in the new vehicle at once, with the engine running.");
         p.toggle("Replace the Last One", &g_replace, "The vehicles you spawned before are removed when a new one comes.");
         if (hook::canChangeParts()) p.toggle("No Tracker", &g_noTracker, "Takes the tracker off every vehicle you spawn.");

@@ -17,6 +17,8 @@ struct Row {
     std::function<std::string()> value;      // the text on the right
     Page* target = nullptr;                  // the page it opens
     bool* toggle = nullptr;
+    std::function<bool()> star;              // a favorite? Left and Right change that
+    bool field = false;                      // shows what is being typed
     bool quiet = false;                      // text only: the cursor skips it
 };
 
@@ -25,6 +27,7 @@ struct Page {
     std::function<void(Page&)> fill;
     std::vector<Row> rows;
     int cursor = 0, top = 0;
+    std::string* typing = nullptr;           // letters typed while the page is shown go here, and the page is filled again
 
     Row& button(const std::string& label, const std::string& help, std::function<void()> run);
     Row& toggle(const std::string& label, bool* on, const std::string& help);
@@ -42,6 +45,7 @@ void start(Page* first);                     // before config::load: binds the m
 void key(DWORD code, bool down, bool repeat);
 void frame(double now);                      // once a frame, on the script fiber
 bool isOpen();
+bool types(DWORD code);                      // the key is being typed into the shown page
 void refresh();                              // fill the shown page again before the next frame
 void fillSettings(Page& page);               // the rows of the Settings page
 std::string keyName(int code);

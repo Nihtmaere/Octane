@@ -15,6 +15,7 @@ struct Binding {
     bool* flag = nullptr;
     int* whole = nullptr;
     float* real = nullptr;
+    std::string* text = nullptr;
     float low = 0, high = 0;
 };
 std::vector<Binding> g_bindings;
@@ -32,6 +33,7 @@ std::string write() {
         if (b.flag) out << (*b.flag ? 1 : 0);
         if (b.whole) out << *b.whole;
         if (b.real) out << *b.real;
+        if (b.text) out << *b.text;
         out << '\n';
     }
     for (const std::string& line : g_unknown) out << line << '\n';
@@ -44,6 +46,10 @@ void read(const std::string& line) {
     const std::string name = line.substr(0, eq), value = line.substr(eq + 1);
     for (Binding& b : g_bindings) {
         if (b.name != name) continue;
+        if (b.text) {
+            *b.text = value;
+            return;
+        }
         char* end = nullptr;
         const double number = std::strtod(value.c_str(), &end);
         if (end == value.c_str() || !std::isfinite(number)) return;  // not a number: the default stays
@@ -91,6 +97,12 @@ void bind(const char* name, float* value, float low, float high) {
     b.real = value;
     b.low = low;
     b.high = high;
+    g_bindings.push_back(b);
+}
+void bind(const char* name, std::string* value) {
+    Binding b;
+    b.name = name;
+    b.text = value;
     g_bindings.push_back(b);
 }
 

@@ -8,7 +8,7 @@ scratch and still in development.
 - **Player:** god mode, heal, stamina, no ragdoll, everyone ignores you, never wanted, noclip (Page Up)
 - **Weapons:** every weapon in the game, infinite ammo, refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
-- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable
+- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable Search finds a vehicle by name, and right marks it as a favorite.
 - **Teleport:** to your waypoint, and back
 - **Story:** lock Jason's and Lucia's criminal profile and their relationship
 

@@ -27,8 +27,9 @@ void fillSettings(menu::Page& p) {
 // On ViceHook's script thread, where natives may not be called: the keys are only remembered here.
 void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     const bool press = !isUp && !wasDown;
-    hook::setKeyDown(int(code), !isUp);
-    if (press && !menu::askingKey() && noclip::key(code)) return;
+    const bool typed = menu::types(code);  // a letter for the search isn't a key to fly with
+    hook::setKeyDown(int(code), !isUp && !typed);
+    if (press && !typed && !menu::askingKey() && noclip::key(code)) return;
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
