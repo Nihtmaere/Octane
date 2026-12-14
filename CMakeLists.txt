@@ -24,6 +24,10 @@ set_target_properties(Octane PROPERTIES SUFFIX ".asi")
 add_dependencies(Octane hooklib)
 target_link_libraries(Octane PRIVATE "${HOOK_LIB}" user32)
 
+# Octane.dll: what a layer loads from its mods folder. It starts ViceHook and Octane from the Octane folder there.
+add_library(starter SHARED starter/starter.cpp)
+set_target_properties(starter PROPERTIES OUTPUT_NAME Octane ARCHIVE_OUTPUT_NAME starter PDB_NAME starter)
+
 # The trainer with a stand-in for ViceHook and the game.
 add_executable(octane_test ${SOURCES} tests/test.cpp)
 target_compile_definitions(octane_test PRIVATE OCTANE_TEST VICEHOOK_BUILDING)

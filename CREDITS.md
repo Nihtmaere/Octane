@@ -6,7 +6,7 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   from commit 39a09cc; its licence is `sdk/LICENSE`. How its menu calls some natives was used as a
   reference, and the vehicles in `src/models.h` come from its list (`menu/spawnlist.h`), as do the weapons in
   `src/arms.h` (`menu/weaponlist.h`), and the colors, tints, neon and rims in `src/looks.h`. It also runs the
-  game's cash cheat, and its notes say which item the money is.
+  game's cash cheat, and its notes say which item the money is. The download contains its 0.9.0 (`vicehook/`, with the licences).
 - **GTA VI NativeDB** from ScriptHook VI (CC BY 4.0, https://github.com/modpapi/scripthook-vi): the names in `sdk/inc/natives.h`, which
   ViceHook turned into C++. Licence: `sdk/LICENSE-nativedb`.
 - **worldsmith by worldsmithh** (https://github.com/worldsmithh/WorldSmithTrainerVI) and **gta6master** by oakboat

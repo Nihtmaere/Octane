@@ -16,9 +16,14 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          mkdir dist
-          cp build/Release/Octane.asi LICENSE CREDITS.md dist/
-          cp -r data/Octane dist/Octane
+          mkdir -p dist/mods dist/licenses
+          cp build/Release/Octane.dll dist/mods/
+          cp -r data/Octane dist/mods/Octane
+          cp build/Release/Octane.asi vicehook/ViceHook.dll dist/mods/Octane/
+          cp README.md LICENSE CREDITS.md dist/
+          cp vicehook/LICENSE.txt dist/licenses/ViceHook.txt
+          cp vicehook/NOTICE.txt dist/licenses/ViceHook-contains.txt
+          cp sdk/LICENSE-nativedb dist/licenses/NativeDB.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Octane

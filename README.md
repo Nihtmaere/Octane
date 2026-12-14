@@ -17,10 +17,14 @@ scratch and still in development.
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
   completed by it, and the items of paid editions are left alone.
 
-Copy `Octane.asi` and the `Octane` folder beside `ViceHook.dll`. Your settings are in `Octane\settings.ini`. Don't run it together with
-Octane 1.x or Kerosene: both would change the same things.
+**Install:** copy what is in the `mods` folder of the download (`Octane.dll` and the `Octane` folder) into the `mods` folder of your layer;
+on jaxe that is Tools > Open Mods Folder. ViceHook is included. Updating jaxe leaves Octane alone, and so does jaxe's Kerosene switch:
+leave that one Off, as Octane and Kerosene would change the same things. The same goes for Octane 1.x, which used Kerosene's place.
 
-`src/main.cpp` joins the parts, `src/features.h` lists the features, `src/menu.h` is the menu. `tests/test.cpp` runs the whole trainer
+Your settings are in `Octane\settings.ini`. If Octane doesn't show up, `Octane\start.log` and `Octane\ViceHook.log` say why. Use a
+ViceHook of your own? Octane joins the one in the `mods` folder, or put `Octane.asi` and the `Octane` folder beside it and leave out `Octane.dll`.
+
+`starter/` is `Octane.dll`, `src/main.cpp` joins the parts, `src/features.h` lists the features, `src/menu.h` is the menu. `tests/test.cpp` runs the whole trainer
 without the game. Build: `cmake -S . -B build -A x64`, then `cmake --build build --config Release`; or `tools/build.sh` with Zig.
 
 Who made what: [CREDITS.md](CREDITS.md). Licence: MIT.

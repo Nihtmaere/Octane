@@ -23,7 +23,7 @@ std::vector<std::string> g_unknown;  // lines of another version: kept as they a
 std::string g_saved;
 bool g_loaded = false;
 
-std::wstring path() { return hook::folder() + L"Octane\\settings.ini"; }
+std::wstring path() { return hook::home() + L"settings.ini"; }
 
 std::string write() {
     std::ostringstream out;
@@ -64,7 +64,7 @@ void read(const std::string& line) {
 
 // Written beside the old file and then swapped in, so a crash in between can't leave half a file.
 bool save(const std::string& text) {
-    CreateDirectoryW((hook::folder() + L"Octane").c_str(), nullptr);
+    CreateDirectoryW(hook::home().c_str(), nullptr);
     const std::wstring target = path(), fresh = target + L".new";
     {
         std::ofstream file(fresh.c_str(), std::ios::binary | std::ios::trunc);

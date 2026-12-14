@@ -197,7 +197,7 @@ void drawFooter(const Page& p, float y) {
     static int s_textures[3][4];
     static bool s_loaded = false;
     if (!s_loaded)
-        for (int i = 0; i < 12; ++i) s_textures[i / 4][i % 4] = createTexture(format("Octane\\icons\\%s.png", kIcons[i / 4][i % 4].file).c_str());
+        for (int i = 0; i < 12; ++i) s_textures[i / 4][i % 4] = hook::picture(format("icons\\%s.png", kIcons[i / 4][i % 4].file));
     s_loaded = true;
     drawRect(g_x, y, kWidth, kFootH, kHead);
     gradient(g_x, y, kWidth, 0.002f, 0xFF);
@@ -237,7 +237,7 @@ std::string way() {
 }
 
 void draw() {
-    static const int s_banner = createTexture("Octane\\banner.png"), s_star = createTexture("Octane\\icons\\star.png");
+    static const int s_banner = hook::picture("banner.png"), s_star = hook::picture("icons\\star.png");
     Page& p = *g_path.back();
     const int n = int(p.rows.size());
     p.top = std::clamp(p.top, std::max(0, p.cursor - kRowsShown + 1), std::max(0, p.cursor));

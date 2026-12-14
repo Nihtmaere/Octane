@@ -28,8 +28,8 @@ void draw() {
     static int s_face = -1, s_pieces[kPieces];
     static bool s_loaded = false;
     if (!s_loaded) {
-        s_face = createTexture("Octane\\dial\\face.png");
-        for (int i = 0; i < kPieces; ++i) s_pieces[i] = createTexture(format("Octane\\dial\\seg_%02d.png", i).c_str());
+        s_face = hook::picture("dial\\face.png");
+        for (int i = 0; i < kPieces; ++i) s_pieces[i] = hook::picture(format("dial\\seg_%02d.png", i));
     }
     s_loaded = true;
     const float shape = hud::shape(), size = kSize[g_size], w = size / shape;

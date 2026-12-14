@@ -119,7 +119,7 @@ struct Book {
 const Book& book() {
     static const Book s_book = [] {
         Book b;
-        std::ifstream in(std::filesystem::path(hook::folder() + L"Octane\\parts.txt"), std::ios::binary);
+        std::ifstream in(std::filesystem::path(hook::home() + L"parts.txt"), std::ios::binary);
         for (std::string line; std::getline(in, line);) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             const size_t cut = line.find('|', 2);

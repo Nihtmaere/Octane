@@ -607,6 +607,9 @@ int main(int argc, char** argv) {
         std::ifstream f(races, std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
+    check(hook::homeIn(L"C:\\jaxe\\mods\\") == L"C:\\jaxe\\mods\\Octane\\" && hook::homeIn(L"C:\\jaxe\\mods\\octane\\") == L"C:\\jaxe\\mods\\octane\\" &&
+              hook::homeIn(L"C:\\My Octane\\") == L"C:\\My Octane\\Octane\\",
+          "its files are in the same folder with ViceHook inside it or beside it");
     const uint32_t jason = joaat("jason");
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
     g_score[jason] = -26;

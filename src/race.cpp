@@ -51,10 +51,12 @@ std::string lengthText(float m) { return m < 1000 ? format("%.0f m", m) : format
 uint32_t tone(uint32_t color, double strength) { return color | uint32_t(std::clamp(strength, 0.0, 1.0) * 255); }
 
 // ---- races.txt -----------------------------------------------------------------------------------------------------------------
-std::filesystem::path file(const wchar_t* in) { return std::filesystem::path(hook::folder() + in + L"\\races.txt"); }
+std::filesystem::path file() { return std::filesystem::path(hook::home() + L"races.txt"); }
+// Octane 1.x used Kerosene's folder, which is beside Octane's.
+std::filesystem::path oldFile() { return std::filesystem::path(hook::home()).parent_path().parent_path() / L"Kerosene" / L"races.txt"; }
 
 void save() {
-    std::ofstream out(file(L"Octane"), std::ios::binary | std::ios::trunc);
+    std::ofstream out(file(), std::ios::binary | std::ios::trunc);
     out << logic::write(g_races);
     out.close();
     if (!out) say("Couldn't save races.txt");
@@ -62,9 +64,9 @@ void save() {
 
 void load() {
     bool old = false;
-    std::ifstream in(file(L"Octane"), std::ios::binary);
+    std::ifstream in(file(), std::ios::binary);
     if (!in) {  // Octane 1.x kept them in Kerosene's folder: yours come along, and the old file stays as it is
-        in.open(file(L"Kerosene"), std::ios::binary);
+        in.open(oldFile(), std::ios::binary);
         old = bool(in);
     }
     std::vector<std::string> lines;

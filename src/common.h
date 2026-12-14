@@ -40,6 +40,9 @@ struct Timer {
 
 // Functions newer than the oldest ViceHook Octane runs on. Each one says whether it was there.
 namespace hook {
+std::wstring homeIn(std::wstring folder);  // Octane's own files, from where ViceHook is: there, if that is Octane's folder, or in Octane beside it
+int picture(const std::string& file);      // createTexture for a picture of Octane's own, such as "icons\\star.png"
+std::wstring home();            // the same for this game, with the closing backslash
 std::wstring folder();          // where ViceHook.dll is, with the closing backslash (plugins run from a temporary copy)
 bool blockKey(int key);         // keeps one key from the game this frame (ViceHook 0.7.0)
 bool keyDown(int key);          // is a key held? Also true for keys that are being kept from the game

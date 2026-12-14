@@ -10,4 +10,5 @@ mkdir -p build
 ./build/octane_test.exe "$@"
 "$ZIG" dlltool -m i386:x86-64 -d sdk/ViceHook.def -l build/libViceHook.a
 "$ZIG" c++ $FLAGS -shared -s src/*.cpp build/libViceHook.a -o build/Octane.asi -luser32
-echo "build/Octane.asi is ready"
+"$ZIG" c++ $FLAGS -shared -s starter/starter.cpp -o build/Octane.dll
+echo "build/Octane.asi and build/Octane.dll are ready"

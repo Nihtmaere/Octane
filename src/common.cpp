@@ -59,6 +59,16 @@ std::wstring folder() {
     return slash == std::wstring::npos ? std::wstring() : s.substr(0, slash + 1);
 }
 
+std::wstring homeIn(std::wstring folder) {
+    const std::wstring own = L"\\Octane\\";
+    const bool inside = folder.size() >= own.size() && _wcsicmp(folder.c_str() + folder.size() - own.size(), own.c_str()) == 0;
+    return inside ? folder : folder + L"Octane\\";
+}
+std::wstring home() { return homeIn(folder()); }
+int picture(const std::string& file) {  // ViceHook looks beside itself
+    return createTexture((home() == folder() ? file : "Octane\\" + file).c_str());
+}
+
 namespace {
 template <typename Fn>
 Fn find(const char* name) {
