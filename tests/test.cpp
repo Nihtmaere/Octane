@@ -43,12 +43,26 @@ std::vector<std::string> g_strokes;  // this frame's drawing calls, for tools/pi
 
 void CALLBACK fiberMain(void* script) { reinterpret_cast<void (*)()>(script)(); }
 
+// ViceHook's window keeps its last picture while it is hidden, and shows it for a moment when it comes back.
+int g_stale = 0, g_hidden = 0, g_blank = 0;
+void overlay() {
+    static bool s_shown = false;
+    const bool empty = std::all_of(g_strokes.begin(), g_strokes.end(), [](const std::string& s) { return s.rfind("R\t0.000000\t0.000000\t0.000000\t0.000000", 0) == 0; });
+    if (!g_strokes.empty()) g_blank = empty ? g_blank + 1 : 0;
+    else if (s_shown) {
+        ++g_hidden;
+        if (g_blank < 20) ++g_stale;
+    }
+    s_shown = !g_strokes.empty();
+}
+
 void frames(int n) {
     for (int i = 0; i < n; ++i) {
         g_drawn.clear();
         g_strokes.clear();
         g_testClock += 1.0 / 60;
         for (void* f : g_fibers) SwitchToFiber(f);
+        overlay();
     }
 }
 void tap(DWORD key) {
@@ -1035,6 +1049,7 @@ int main(int argc, char** argv) {
     on("Weapons"); tap(VK_RETURN); on("Clothes & Looks"); tap(VK_RETURN); frames(60);
     check(flagsAre({0, 9, 4, 14, 0, 0}), "on all of them");
 
+    check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

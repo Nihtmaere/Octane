@@ -428,6 +428,7 @@ void frame(double now) {
     if (g_refill) show(*g_path.back());
     g_refill = false;
     keepKeysFromGame();
+    hud::used();
     draw();
 }
 

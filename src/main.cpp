@@ -75,6 +75,7 @@ void script() {
             unlocks::tick(now);
             guard::tick(now);
         }
+        hud::wipe(now);
         config::tick(now);
         WAIT(0);
     }

@@ -148,6 +148,28 @@ void script() {
 }  // namespace later
 
 namespace hud {
+namespace {
+bool g_used = false, g_dirty = false;
+double g_wipeUntil = 0;
+}  // namespace
+
+void used() { g_used = true; }
+
+// ViceHook hides its window when nothing is drawn, with the last picture still in it, and the next time shows it before painting: the
+// closed menu flashed up when the speedometer came on. So an empty picture goes in before the window is hidden: a rectangle without a
+// size, long enough for ViceHook's own thread to paint it.
+void wipe(double now) {
+    if (g_used) {
+        g_dirty = true;
+        g_wipeUntil = 0;
+    } else if (g_dirty) {
+        if (g_wipeUntil <= 0) g_wipeUntil = now + 0.5;
+        drawRect(0, 0, 0, 0, 0xFF);
+        g_dirty = now < g_wipeUntil;
+    }
+    g_used = false;
+}
+
 float shape() {
     static float s_shape = 16.f / 9.f;
     const HWND window = GetForegroundWindow();
@@ -158,6 +180,7 @@ float shape() {
     return s_shape;
 }
 void write(const std::string& text, float x, float middle, float size, uint32_t color, int align) {
+    used();
     drawText(text.c_str(), x, middle - size * 0.74f, size, color, align);
 }
 }  // namespace hud
