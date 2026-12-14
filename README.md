@@ -10,7 +10,8 @@ scratch and still in development.
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable. Search finds a vehicle by name, and right marks it as a favorite.
 - **Teleport:** to your waypoint, and back
-- **Story:** lock Jason's and Lucia's criminal profile and their relationship
+- **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
+- **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
 
 Copy `Octane.asi` and the `Octane` folder beside `ViceHook.dll`. Your settings are in `Octane\settings.ini`. Don't run it together with
 Octane 1.x or Kerosene: both would change the same things.
