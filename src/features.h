@@ -5,12 +5,13 @@
 namespace player {
 void start();
 menu::Page* page();
-void ammoRow(menu::Page& page);  // Infinite Ammo, shown with the weapons
+void ammoRows(menu::Page& page);  // Infinite Ammo and No Reload, shown with the weapons
 void tick(double now);
 }  // namespace player
 
 namespace weapons {
 menu::Page* page();
+bool fillSpare(const Ped& me);  // the spare bullets for the gun in your hands; false: no gun there
 }  // namespace weapons
 
 namespace noclip {

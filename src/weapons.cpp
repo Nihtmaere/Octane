@@ -193,9 +193,20 @@ void give(const Weapon& w, Carry listed) {
     say(std::string(had ? "You already carry the " : "You got the ") + w.name);
 }
 
+// The game's own refill fills the magazine, the spare bullets are in your bag.
 void refill() {
     const Ped me = game::me();
-    say(WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON(me) ? "Refilled" : "Take a gun in your hands first");
+    const bool magazine = WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON(me) != FALSE;
+    say(fillSpare(me) || magazine ? "Refilled" : "Take a gun in your hands first");
+}
+
+// The weapon in your hands, also one the list doesn't have.
+uint32_t inHands(const Ped& me) {
+    for (const int place : {0, 1}) {
+        uint64_t what[2] = {0, 0};
+        if (vh::invoke<BOOL>(0x465FE2ABC5781BB4ull, me, reinterpret_cast<uint64_t>(what), place, FALSE) && uint32_t(what[0])) return uint32_t(what[0]);
+    }
+    return 0;
 }
 
 void removeCarried() {
@@ -210,12 +221,38 @@ menu::Page g_pages[kRackCount];
 
 }  // namespace
 
+// The game keeps spare bullets by kind, not by gun, and says how many of a kind you can have.
+bool fillSpare(const Ped& me) {
+    static uint32_t s_gun = 0;
+    static int s_had = -1, s_tries = 0;
+    const uint32_t gun = inHands(me);
+    const Hash kind = gun ? WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON(me, gun) : Hash(0);
+    if (!kind) return false;
+    uint64_t most[2] = {0, 0};  // whole cells: the game may write more than the number
+    if (!vh::invoke<BOOL>(0x85DF36CC23E9EDD3ull, me, reinterpret_cast<uint64_t>(most), gun)) return false;
+    const int full = int(uint32_t(most[0])), had = WEAPON::GET_PED_AMMO_BY_TYPE(me, kind);
+    if (full <= 0) return false;
+    if (gun != s_gun) {
+        note(format("ammo: weapon %08X, kind %08X, %d of %d", gun, uint32_t(kind), had, full));
+        s_tries = 0;
+        s_had = -1;
+    }
+    s_gun = gun;
+    if (had >= full) return true;
+    s_tries = had == s_had ? s_tries + 1 : 0;
+    s_had = had;
+    if (s_tries == 5) note(format("ammo: it stays at %d of %d", had, full));
+    if (s_tries < 5) WEAPON::SET_PED_AMMO_BY_TYPE(me, kind, full, 0);  // the game takes no more: wait until you fire
+    return true;
+}
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Weapons";
+    s_page.news = {"ammo", "no_reload"};
     s_page.fill = [](menu::Page& p) {
-        player::ammoRow(p);
-        p.button("Refill Ammo", "Fills up the gun in your hands.", refill);
+        player::ammoRows(p);
+        p.button("Refill Ammo", "Fills the gun in your hands and your spare bullets for it.", refill);
         p.button("Remove Carried", "Takes away the guns and the melee weapon you carry. They don't come back.", removeCarried);
         if (!hook::canGiveWeapons()) return void(p.text("More weapons need a newer ViceHook"));
         p.heading("Get a weapon");

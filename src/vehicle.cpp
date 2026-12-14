@@ -6,7 +6,7 @@
 namespace vehicle {
 namespace {
 
-Switch g_unbreakable, g_fuel;
+Switch g_unbreakable, g_fuel, g_stayOn;
 Vehicle g_fuelled;              // the vehicle Infinite Fuel is on
 Vehicle g_protected;            // the vehicle Unbreakable is on
 int g_proofs = 0;               // what the game itself had made it proof against
@@ -124,22 +124,32 @@ void fuel(double now) {
     if (fresh) tellFuel("kept full", v);
 }
 
+// How easily you come off a bike: 0 is the game's own, 1 is never. It belongs to you, not to the bike.
+void stayOn(double now) {
+    static Timer timer{0.5};
+    const Change change = g_stayOn.step();
+    if (change == Change::None && (!g_stayOn.on || !timer.due(now))) return;
+    PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(game::me(), g_stayOn.on ? 1 : 0);
+}
+
 }  // namespace
 
 void start() {
     config::bind("vehicle.unbreakable", &g_unbreakable.on);
     config::bind("vehicle.infinite_fuel", &g_fuel.on);
+    config::bind("vehicle.stay_on_bikes", &g_stayOn.on);
 }
 
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel"};
+    s_page.news = {"fuel", "bike"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
         p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.").fresh = "fuel";
+        p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
         p.open("Speedometer", speedo::page(), "A dial with your speed.");
     };
     return &s_page;
@@ -148,6 +158,7 @@ menu::Page* page() {
 // The vehicle you drove last stays protected when you get out, until you get in another one.
 void tick(double now) {
     fuel(now);
+    stayOn(now);
     static Timer timer{0.5};
     g_unbreakable.step();
     Vehicle v = g_unbreakable.on ? game::myVehicle() : Vehicle{};

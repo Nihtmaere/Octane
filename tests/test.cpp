@@ -151,6 +151,9 @@ float g_bondNow = 40;
 float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus meter of 13
 bool g_hasFocus = true;
 Entity g_fuelOf;
+uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
+int g_spare = 0, g_mostSpare = 200, g_spareSets = 0, g_offBike = 0;
+bool g_noReload = false;
 
 bool g_places = true;            // the game says which weapon is where
 uint32_t g_holster = 0;          // what is in a handgun's place
@@ -159,6 +162,12 @@ int g_handed = 0;                // how often a weapon was given
 
 void world() {
     auto& n = g_natives;
+    n[0xCD94608B80152C74ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[2]) == 0x99 ? 0xA99 : 0; };
+    n[0x85DF36CC23E9EDD3ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int*>(a[2]) = 200; r[0] = 1; };
+    n[0xAA86B93EC62DDFCEull] = [](const Cells& a, uint64_t* r) { r[0] = a[2] == 0xA99 ? uint64_t(g_spare) : 0; };
+    n[0xEE189281A02E1E0Full] = [](const Cells& a, uint64_t*) { ++g_spareSets; if (a[2] == 0xA99) g_spare = std::min(int(a[3]), g_mostSpare); };
+    n[0x494358BE0455E1F9ull] = [](const Cells& a, uint64_t*) { g_noReload = a[2] != 0; };
+    n[0xE4B883B7859ACA96ull] = [](const Cells& a, uint64_t*) { g_offBike = int(a[2]); };
     n[0x6B5AE56CDDA2D72Aull] = [](const Cells& a, uint64_t*) { g_fuelOf = arg<Entity>(a, 0); g_leastFuel = arg<float>(a, 2); g_tank = std::max(g_tank, g_leastFuel * 50); };
     n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
     n[0xA062B76B21937A68ull] = [](const Cells& a, uint64_t* r) { r[0] = g_hasFocus && a[2] == 0; };
@@ -184,6 +193,11 @@ void world() {
     n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { r[0] = (g_phantom && g_phantom == uint32_t(a[2])) || (g_holster && g_holster == uint32_t(a[2])); for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
     n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if ((a[2] == 2 || a[2] == 3) && !g_carried.empty()) g_carried.pop_back(); };  // the newest goes
     n[0x465FE2ABC5781BB4ull] = [](const Cells& a, uint64_t* r) {
+        if (a[3] == 0 && g_inHands) {
+            *reinterpret_cast<uint32_t*>(a[2]) = g_inHands;
+            r[0] = 1;
+            return;
+        }
         if (a[3] == 2 && g_holster) {
             *reinterpret_cast<uint32_t*>(a[2]) = g_holster;
             r[0] = 1;
@@ -613,7 +627,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 2, "Home: dots where something new is, Player and Vehicle");
+    check(dots() == 3, "Home: dots where something new is, Player, Weapons and Vehicle");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -678,11 +692,33 @@ int main(int argc, char** argv) {
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 1, "Home: only Vehicle still has something new");
+    check(dots() == 2, "Home: Weapons and Vehicle still have something new");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
     if (pictures) picture("weapons");
+    g_spare = 30;
+    on("Infinite Ammo"); tap(VK_RETURN); frames(60);
+    check(g_spareSets == 0, "Infinite Ammo does nothing with empty hands");
+    g_inHands = 0x99; frames(60);
+    check(g_spare == 200 && !g_noReload, "with a gun the spare bullets are full, and you still reload");
+    g_spare = 170; frames(40);
+    check(g_spare == 200, "and full again after a reload");
+    g_mostSpare = 190; g_spare = 180; g_spareSets = 0; frames(900);
+    check(g_spare == 190 && g_spareSets <= 7, "a game that takes fewer isn't asked forever");
+    g_spare = 150; frames(40);
+    check(g_spare == 190, "until you fire again");
+    tap(VK_RETURN); g_spare = 20; frames(60);
+    check(g_spare == 20, "switched off, they run out as usual");
+    on("Refill Ammo"); tap(VK_RETURN);
+    check(g_spare == 190 && said("Refilled"), "Refill Ammo fills them once");
+    g_inHands = 0;
+    on("No Reload"); tap(VK_RETURN); frames(40);
+    check(g_noReload, "No Reload");
+    g_noReload = false; frames(40);
+    check(g_noReload, "it is put back when the game takes it off");
+    tap(VK_RETURN); frames(2);
+    check(!g_noReload, "No Reload off again");
     pick("Pistols");
     for (int i = 0; i < 3; ++i) { tap(VK_RETURN); frames(120); tap(VK_DOWN); }
     check(g_carried.size() == 2 && said("You got the Duke 1922 Pistol") && said("You got the Girardi ES9 Pistol"),
@@ -858,6 +894,10 @@ int main(int argc, char** argv) {
     tap(VK_RETURN); frames(2);
     check(!g_godCar && g_carProofs == 0x100, "and is as the game had it when switched off");
     check(!drawn("MPH"), "no speedometer on foot");
+    on("Never Fall Off Bikes"); tap(VK_RETURN); frames(40);
+    check(g_offBike == 1, "Never Fall Off Bikes");
+    tap(VK_RETURN); frames(2);
+    check(g_offBike == 0, "off: the game decides again");
     const Entity other{0x55, 0x66}, mineNow = g_ride;
     pick("Infinite Fuel"); frames(90);
     check(g_tank == 25 && g_leastFuel == 0, "Infinite Fuel does nothing on foot");

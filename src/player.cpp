@@ -5,7 +5,7 @@
 namespace player {
 namespace {
 
-Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_focus;
+Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_noReload, g_focus;
 Ped g_ped;                      // the ped the options are on: switching character gives another one
 int g_maxWanted = 0;            // the game's own limit, from before Never Wanted
 
@@ -70,6 +70,7 @@ void start() {
     config::bind("player.everyone_ignores", &g_ignored.on);
     config::bind("player.never_wanted", &g_neverWanted.on);
     config::bind("player.infinite_ammo", &g_ammo.on);
+    config::bind("player.no_reload", &g_noReload.on);
     config::bind("player.infinite_focus", &g_focus.on);
 }
 
@@ -103,8 +104,9 @@ menu::Page* page() {
     return &s_page;
 }
 
-void ammoRow(menu::Page& page) {
-    page.toggle("Infinite Ammo", &g_ammo.on, "Your weapons never run dry and never need a reload.");
+void ammoRows(menu::Page& page) {
+    page.toggle("Infinite Ammo", &g_ammo.on, "Your spare bullets never run out. You still empty the magazine and reload.").fresh = "ammo";
+    page.toggle("No Reload", &g_noReload.on, "The magazine never empties, so you never reload.").fresh = "no_reload";
 }
 
 void tick(double now) {
@@ -117,7 +119,7 @@ void tick(double now) {
     if (g_god.step() == Change::Off) god(me, false);
     if (g_noRagdoll.step() == Change::Off) standFirm(me, false);
     if (g_ignored.step() == Change::Off) ignore(me, false);
-    if (g_ammo.step() == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
+    if (g_noReload.step() == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
     const Change wanted = g_neverWanted.step();
     if (wanted != Change::None) neverWanted(me, wanted == Change::On);
 
@@ -131,7 +133,8 @@ void tick(double now) {
     if (g_god.on) god(me, true);
     if (g_stamina.on) PED::_RESTORE_PED_STAMINA(me, 100.f);
     if (g_ignored.on) ignore(me, true);
-    if (g_ammo.on) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, TRUE);
+    if (g_noReload.on) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, TRUE);
+    if (g_ammo.on) weapons::fillSpare(me);
     if (g_neverWanted.on) PLAYER::SET_MAX_WANTED_LEVEL(0);
 }
 
