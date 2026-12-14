@@ -4,6 +4,7 @@
 #include "arms.h"
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
 namespace weapons {
@@ -24,19 +25,23 @@ bool arrives(const Ped& me, uint32_t key) {
 
 int room(Carry kind) { return kind == Carry::Melee ? 1 : 2; }
 
+bool isIn(const std::vector<uint32_t>& list, uint32_t key) { return std::find(list.begin(), list.end(), key) != list.end(); }
+
+// Some SMGs go in a handgun's place. The list doesn't say which, so each one is remembered when it is seen there.
+std::vector<uint32_t> g_holstered = {0x241C85A2};  // the Wortham W-10
+Carry kindOf(uint32_t key, Carry listed) { return listed == Carry::LongGun && isIn(g_holstered, key) ? Carry::Handgun : listed; }
+
 // The weapons of that kind you carry now.
 std::vector<const Weapon*> carried(const Ped& me, Carry kind) {
     std::vector<const Weapon*> out;
     for (const Rack& rack : kRacks)
-        for (int i = 0; rack.carry == kind && i < rack.count; ++i)
-            if (carries(me, rack.weapons[i].key)) out.push_back(&rack.weapons[i]);
+        for (int i = 0; (rack.carry == kind || rack.carry == Carry::LongGun) && i < rack.count; ++i)
+            if (kindOf(rack.weapons[i].key, rack.carry) == kind && carries(me, rack.weapons[i].key)) out.push_back(&rack.weapons[i]);
     return out;
 }
 
 std::vector<uint32_t> g_given;  // what this page gave you, the newest last
 std::vector<uint32_t> g_stuck;  // what the game doesn't let go: it stays with you, but not in a place where a gun goes
-
-bool isIn(const std::vector<uint32_t>& list, uint32_t key) { return std::find(list.begin(), list.end(), key) != list.end(); }
 
 // What you have had the longest comes first: what you already had, then what this page gave you.
 void byAge(std::vector<const Weapon*>& list) {
@@ -50,20 +55,31 @@ void byAge(std::vector<const Weapon*>& list) {
 // A weapon in its place on the body, with the number the game gave it.
 struct Worn { const Weapon* weapon; uint64_t number[2]; };
 
-// What fills the places for that kind. Both natives count them alike: 0 and 1 the hands, 2 and 3 the handguns, 9 and 10 the long guns.
+// Which of these weapons is in that place. Both natives count them alike: 0 and 1 the hands, 2 and 3 the handguns, 9 and 10 the long guns.
+const Weapon* inPlace(const Ped& me, int place, BOOL pending, const std::vector<const Weapon*>& of) {
+    uint64_t what[2] = {0, 0};  // whole cells: the game may write more than the key
+    if (!vh::invoke<BOOL>(0x465FE2ABC5781BB4ull, me, reinterpret_cast<uint64_t>(what), place, pending)) return nullptr;
+    for (const Weapon* w : of) if (w->key == uint32_t(what[0])) return w;
+    return nullptr;
+}
+
+// What fills the places for that kind.
 std::vector<Worn> worn(const Ped& me, Carry kind) {
     std::vector<Worn> out;
-    const auto of = carried(me, kind);
+    auto of = carried(me, kind);
+    for (const BOOL pending : {FALSE, TRUE})
+        for (const int place : {2, 3})
+            if (const Weapon* w = kind == Carry::LongGun ? inPlace(me, place, pending, of) : nullptr) {
+                g_holstered.push_back(w->key);
+                of.erase(std::find(of.begin(), of.end(), w));
+            }
     for (const BOOL pending : {FALSE, TRUE})
         for (const int place : {9, 10, 2, 3, 0, 1}) {
-            uint64_t what[2] = {0, 0};  // whole cells: the game may write more than the key
-            if (!vh::invoke<BOOL>(0x465FE2ABC5781BB4ull, me, reinterpret_cast<uint64_t>(what), place, pending)) continue;
-            const uint32_t key = uint32_t(what[0]);
-            const auto w = std::find_if(of.begin(), of.end(), [key](const Weapon* c) { return c->key == key; });
-            if (w == of.end() || std::any_of(out.begin(), out.end(), [key](const Worn& o) { return o.weapon->key == key; })) continue;
+            const Weapon* w = inPlace(me, place, pending, of);
+            if (!w || std::any_of(out.begin(), out.end(), [w](const Worn& o) { return o.weapon == w; })) continue;
             alignas(16) uint64_t number[4] = {0, 0, 0, 0};
             if (!vh::invoke<BOOL>(0xA71ADD9A96D61DDEull, me, reinterpret_cast<uint64_t>(number), place, pending) || !number[0]) continue;
-            out.push_back({*w, {number[0], number[1]}});
+            out.push_back({w, {number[0], number[1]}});
         }
     return out;
 }
@@ -122,31 +138,51 @@ std::string names(const std::vector<Worn>& on) {
     return out.empty() ? "nothing" : out;
 }
 
-void give(const Weapon& w, Carry kind) {
-    const Ped me = game::me();
-    const bool had = carries(me, w.key);
-    bool got = had, accepted = false;
-    const Weapon* gone = nullptr;
-    const char* how = "";
-    g_stuck.erase(std::remove_if(g_stuck.begin(), g_stuck.end(), [&me](uint32_t key) { return !carries(me, key); }), g_stuck.end());
-    const auto on = had || kind == Carry::Free ? std::vector<Worn>() : worn(me, kind);
-    if (!had) {
-        if (kind != Carry::Free && int(on.size()) >= room(kind)) {
-            gone = takeOldest(me, on);
-            how = " by its number";
+struct Swap { bool accepted, got; const Weapon* gone; const char* how; std::string before; };
+
+Swap put(const Ped& me, const Weapon& w, Carry kind) {
+    Swap s = {false, false, nullptr, "", "nothing"};
+    if (kind != Carry::Free) {
+        const auto on = worn(me, kind);
+        const bool full = int(on.size()) >= room(kind);
+        s.before = names(on);
+        if (full) {
+            s.gone = takeOldest(me, on);
+            s.how = " by its number";
         }
-        if (kind != Carry::Free && !gone && (on.empty() || int(on.size()) >= room(kind))) {
-            gone = takeInTurn(me, kind);
-            how = " in turn";
+        if (!s.gone && (on.empty() || full)) {
+            s.gone = takeInTurn(me, kind);
+            s.how = " in turn";
         }
-        accepted = hook::giveWeapon(me, w.key);  // the game says yes even when there is no room
-        got = accepted && arrives(me, w.key);
-        if (!got && gone) hook::giveWeapon(me, gone->key);  // you keep what you had
     }
+    s.accepted = hook::giveWeapon(me, w.key);  // the game says yes even when there is no room
+    s.got = s.accepted && arrives(me, w.key);
+    if (!s.got && s.gone) {  // you keep what you had
+        hook::giveWeapon(me, s.gone->key);
+        s.gone = nullptr;
+    }
+    return s;
+}
+
+void give(const Weapon& w, Carry listed) {
+    const Ped me = game::me();
+    const Carry kind = kindOf(w.key, listed);
+    const bool had = carries(me, w.key);
+    const bool unsure = kind == Carry::LongGun && &w >= std::begin(kW2) && &w < std::end(kW2);  // an SMG not seen in its place yet
+    g_stuck.erase(std::remove_if(g_stuck.begin(), g_stuck.end(), [&me](uint32_t key) { return !carries(me, key); }), g_stuck.end());
+    Swap s = {true, had, nullptr, "", "not looked at"};
+    if (!had && unsure) {  // it may fit as it is
+        s.accepted = hook::giveWeapon(me, w.key);
+        s.got = s.accepted && arrives(me, w.key);
+    }
+    if (!s.got && s.accepted) s = put(me, w, kind);
+    if (!s.got && s.accepted && unsure) s = put(me, w, Carry::Handgun);
+    const bool got = s.got, accepted = s.accepted;
+    const Weapon* gone = s.gone;
     const bool owned = got || WEAPON::HAS_PED_GOT_WEAPON(me, w.key, 0, FALSE);
     note(format("weapon %s: %s, %s made way%s; worn before: %s", w.name,
                 had ? "already there" : got ? "given" : owned ? "owned but not carried" : accepted ? "no room" : "refused",
-                gone ? gone->name : "nothing", gone ? how : "", names(on).c_str()));
+                gone ? gone->name : "nothing", gone ? s.how : "", s.before.c_str()));
     if (got && !had) {
         g_given.erase(std::remove(g_given.begin(), g_given.end(), w.key), g_given.end());
         g_given.push_back(w.key);
