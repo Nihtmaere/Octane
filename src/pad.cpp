@@ -152,4 +152,12 @@ bool state(VhPad* out) {
     return g_known;
 }
 
+bool playStation() {
+    VhPad other;
+#ifdef OCTANE_TEST
+    if (testState(&other)) return true;
+#endif
+    return g_known && !hook::pad(&other);
+}
+
 }  // namespace pad

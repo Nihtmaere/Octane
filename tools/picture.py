@@ -3,7 +3,6 @@ import glob, os, sys
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, CUT = 1920, 1080, 620
-banner = Image.open('data/Octane/banner.png').convert('RGBA')
 shots = []
 for path in sorted(glob.glob('build/*.strokes')):
     image = Image.new('RGBA', (W, H), (70, 96, 110, 255))
@@ -19,9 +18,12 @@ for path in sorted(glob.glob('build/*.strokes')):
             font = ImageFont.truetype('segoeui.ttf', round(size * H * 0.8))
             pen.text((x * W, y * H), v[5], '#' + v[3], font, anchor=('la', 'ma', 'ra')[int(v[4])])
         else:
-            x, y, w = map(float, v)
-            size = round(w * W), round(w * W * banner.height / banner.width)
-            layer.paste(banner.resize(size, Image.LANCZOS), (round(x * W), round(y * H)))
+            x, y, w = map(float, v[:3])
+            picture = Image.open('data/' + v[3].replace('\\', '/')).convert('RGBA')
+            size = round(w * W), round(w * W * picture.height / picture.width)
+            picture = picture.resize(size, Image.LANCZOS)
+            picture.putalpha(picture.getchannel('A').point(lambda a, o=float(v[4]): round(a * o)))
+            layer.paste(picture, (round(x * W), round(y * H)))
         image = Image.alpha_composite(image, layer)
     shots.append(image.crop((0, 0, CUT, 640)))
 out = Image.new('RGB', (CUT * len(shots), 640))

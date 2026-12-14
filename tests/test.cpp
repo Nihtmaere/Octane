@@ -36,7 +36,7 @@ std::vector<void (*)()> g_scripts;
 KeyboardHandler g_keys = nullptr;
 void* g_host = nullptr;
 std::vector<void*> g_fibers;
-std::vector<std::string> g_drawn, g_said;
+std::vector<std::string> g_drawn, g_said, g_textures;
 std::vector<std::string> g_strokes;  // this frame's drawing calls, for tools/picture.py
 
 void CALLBACK fiberMain(void* script) { reinterpret_cast<void (*)()>(script)(); }
@@ -56,6 +56,10 @@ void tap(DWORD key) {
 }
 bool drawn(const char* text) {
     for (const std::string& s : g_drawn) if (s == text) return true;
+    return false;
+}
+bool pictured(const char* icon, bool bright = true) {  // a button in the footer
+    for (const std::string& s : g_strokes) if (s[0] == 'I' && s.find(format("\\%s.png\t%s", icon, bright ? "1.0" : "0.3")) != std::string::npos) return true;
     return false;
 }
 bool said(const char* text) {
@@ -274,8 +278,10 @@ BOOL addVehiclePart(Vehicle v, uint32_t part) {
     }
     return TRUE;
 }
-int createTexture(const char*) { return 1; }
-void drawImage(int, float x, float y, float w, float, float) { g_strokes.push_back(format("I\t%f\t%f\t%f", x, y, w)); }
+int createTexture(const char* path) { g_textures.push_back(path); return int(g_textures.size()) - 1; }
+void drawImage(int id, float x, float y, float w, float, float opacity) {
+    g_strokes.push_back(format("I\t%f\t%f\t%f\t%s\t%f", x, y, w, g_textures[size_t(id)].c_str(), opacity));
+}
 void showNotification(const char* text) { g_said.push_back(text); }
 void* getGameBase() { return g_image; }
 uint32_t getGameVersion() { return 1794606036; }
@@ -329,6 +335,7 @@ int main(int argc, char** argv) {
 
     tap(VK_F12);
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
+    check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
     tap(VK_UP);
     tap(VK_RETURN);
@@ -338,6 +345,14 @@ int main(int argc, char** argv) {
 
     tap(VK_RETURN);
     check(drawn("God Mode") && drawn("Never Wanted"), "Enter opens Player");
+    check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
+    tap(VK_GAMEPAD_DPAD_DOWN);
+    check(pictured("a") && pictured("b") && !pictured("key_enter"), "a pad's buttons once you use one");
+    g_padOn = true;
+    tap(VK_GAMEPAD_DPAD_UP);
+    check(pictured("cross") && pictured("circle") && !pictured("a"), "and a PlayStation pad's own");
+    if (pictures) picture("footer");
+    g_padOn = false;
     tap(VK_RETURN); frames(60);
     check(g_godMe, "God Mode on");
     g_godMe = false; frames(40);

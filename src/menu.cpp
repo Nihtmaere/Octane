@@ -1,5 +1,6 @@
 #include "menu.h"
 #include "guard.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +17,7 @@ std::vector<Page*> g_path;   // the pages you went through; the last one is show
 std::deque<Nav> g_queue;     // filled by the key handler, used up by frame(): natives only run there
 bool g_open = false, g_refill = false;
 bool g_shoulder = false;     // the pad's RB is held
+bool g_onPad = false;        // the last press came from a pad: the footer shows its buttons
 int g_heldKey = 0;           // the arrow being held, for repeats
 Nav g_heldNav = Nav::Up;
 double g_heldNext = 0;
@@ -30,7 +32,7 @@ bool g_blockKeys = true;
 // ---- looks: the colours of Octane's own logo ------------------------------------------------------------------------------
 constexpr uint32_t kPurple = 0x7B2CFF, kBlue = 0x1F7BFF, kCyan = 0x19F0FF;
 constexpr uint32_t kBack = 0x0B0B10E6, kHead = 0x0B0B10FA, kWhite = 0xF2F6FFFF, kDim = 0x9AA3B8FF, kFaint = 0xFFFFFF14;
-constexpr float kWidth = 0.235f, kHeadH = 0.106f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f;
+constexpr float kWidth = 0.235f, kHeadH = 0.106f, kTitleH = 0.034f, kRowH = 0.036f, kText = 0.021f, kPad = 0.009f, kFootH = 0.034f;
 constexpr int kRowsShown = 12;
 
 uint32_t mix(uint32_t a, uint32_t b, float t) {
@@ -153,6 +155,43 @@ void drawHelp(const std::string& help, float y) {
         drawText(lines[i].c_str(), g_x + kPad, y + 0.006f + 0.023f * float(i), 0.0175f, kDim, 0);
 }
 
+// The bar under the rows: which buttons do what, for the pad or keyboard you used last. What the row can't do is dimmed.
+void drawFooter(const Page& p, float y) {
+    struct Icon { const char *file, *name; };
+    static const Icon kIcons[3][4] = {
+        {{"key_updown", "Up/Down"}, {"key_sides", "Left/Right"}, {"key_enter", "Enter"}, {"key_back", "Backspace"}},
+        {{"pad_updown", "D-pad"}, {"pad_sides", "D-pad"}, {"a", "A"}, {"b", "B"}},
+        {{"pad_updown", "D-pad"}, {"pad_sides", "D-pad"}, {"cross", "Cross"}, {"circle", "Circle"}},
+    };
+    static int s_textures[3][4];
+    static bool s_loaded = false;
+    if (!s_loaded)
+        for (int i = 0; i < 12; ++i) s_textures[i / 4][i % 4] = createTexture(format("Octane\\icons\\%s.png", kIcons[i / 4][i % 4].file).c_str());
+    s_loaded = true;
+    drawRect(g_x, y, kWidth, kFootH, kHead);
+    gradient(g_x, y, kWidth, 0.002f, 0xFF);
+    if (g_askDone) return drawText("Waiting for a key", g_x + kWidth / 2, y + 0.009f, 0.0175f, kDim, 1);
+    const Row* row = p.rows.empty() || p.rows[size_t(p.cursor)].quiet ? nullptr : &p.rows[size_t(p.cursor)];
+    const struct { const char* label; bool works; } hints[4] = {
+        {"Move", p.rows.size() > 1},
+        {"Change", row && row->turn},
+        {"Select", row && (row->pick || row->target)},
+        {g_path.size() > 1 ? "Back" : "Close", true},
+    };
+    const int set = !g_onPad ? 0 : pad::playStation() ? 2 : 1;
+    constexpr float kIcon = 0.0125f, kAt[4] = {0, 0.0575f, 0.1215f, 0.1810f};  // even gaps between the four
+    for (int i = 0; i < 4; ++i) {
+        const float x = g_x + kPad + kAt[i];
+        const bool works = hints[i].works;
+        if (s_textures[set][i] >= 0) drawImage(s_textures[set][i], x, y + 0.0070f, kIcon, 0, works ? 1.f : 0.3f);
+        else {  // the pictures are missing: the buttons by name
+            drawText(kIcons[set][i].name, x, y + 0.0105f, 0.013f, works ? kCyan << 8 | 0xFF : 0x9AA3B850, 0);
+            continue;
+        }
+        drawText(hints[i].label, x + kIcon + 0.0035f, y + 0.0085f, 0.0175f, works ? kWhite : 0x9AA3B850, 0);
+    }
+}
+
 void draw() {
     static const int s_banner = createTexture("Octane\\banner.png");
     Page& p = *g_path.back();
@@ -198,6 +237,8 @@ void draw() {
         y += kRowH;
     }
     if (!shown) y += kRowH;
+    drawFooter(p, y);
+    y += kFootH;
     if (g_askDone) drawHelp("Press the new key for " + g_askWhat + ". Escape leaves it as it is.", y + 0.004f);
     else if (n) drawHelp(p.rows[size_t(p.cursor)].help, y + 0.004f);
 }
@@ -257,7 +298,7 @@ void start(Page* first) {
     g_first = first;
     config::bind("menu.key", &g_menuKey, 1, 254);
     config::bind("menu.x", &g_x, 0.f, 1.f - kWidth);
-    config::bind("menu.y", &g_y, 0.f, 0.4f);
+    config::bind("menu.y", &g_y, 0.f, 0.36f);
     config::bind("menu.block_keyboard", &g_blockKeys);
 }
 
@@ -276,6 +317,7 @@ void key(DWORD code, bool down, bool repeat) {
         if (int(code) == g_heldKey) g_heldKey = 0;
         return;
     }
+    g_onPad = isPad(code);
     if (repeat) return;  // frame() makes its own repeats, the same for keyboard and pad
     if (g_askDone) {
         if (isPad(code)) return;
@@ -346,7 +388,7 @@ void fillSettings(Page& page) {
         });
     }).value = [] { return keyName(g_menuKey); };
     page.number("Left to Right", &g_x, 0.f, 1.f - kWidth, 0.01f, "%.2f", "Moves the menu across the screen.");
-    page.number("Top to Bottom", &g_y, 0.f, 0.4f, 0.01f, "%.2f", "Moves the menu up and down.");
+    page.number("Top to Bottom", &g_y, 0.f, 0.36f, 0.01f, "%.2f", "Moves the menu up and down.");
     page.toggle("Keep Keys From Game", &g_blockKeys, "With an older ViceHook the game gets no keyboard at all while the menu is "
                 "open. Off: you can drive with it open, but the arrows also reach the game.");
 }
