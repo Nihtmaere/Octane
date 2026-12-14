@@ -65,6 +65,12 @@ bool key(DWORD code);           // true: it was the race key
 void tick(double now);
 }  // namespace race
 
+namespace unlocks {
+void start();
+menu::Page* page();
+void tick(double now);
+}  // namespace unlocks
+
 namespace story {
 void start();
 menu::Page* page();

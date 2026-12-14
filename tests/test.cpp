@@ -130,6 +130,7 @@ std::map<uint32_t, int> g_condition;
 float g_bondNow = 40;
 
 bool g_places = true;            // the game says which weapon is where
+uint32_t g_holster = 0;          // what is in a handgun's place
 uint32_t g_phantom = 0;          // a weapon of your own that is carried in no place, and that the game keeps
 int g_handed = 0;                // how often a weapon was given
 
@@ -152,9 +153,14 @@ void world() {
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
-    n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { r[0] = g_phantom && g_phantom == uint32_t(a[2]); for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
+    n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { r[0] = (g_phantom && g_phantom == uint32_t(a[2])) || (g_holster && g_holster == uint32_t(a[2])); for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
     n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if ((a[2] == 2 || a[2] == 3) && !g_carried.empty()) g_carried.pop_back(); };  // the newest goes
     n[0x465FE2ABC5781BB4ull] = [](const Cells& a, uint64_t* r) {
+        if (a[3] == 2 && g_holster) {
+            *reinterpret_cast<uint32_t*>(a[2]) = g_holster;
+            r[0] = 1;
+            return;
+        }
         const size_t i = a[3] == 9 ? 0 : a[3] == 10 ? 1 : 9;
         if (!g_places || i >= g_carried.size()) return;
         *reinterpret_cast<uint32_t*>(a[2]) = g_carried[i];
@@ -272,7 +278,48 @@ std::string settings() {
     return std::string(std::istreambuf_iterator<char>(f), {});
 }
 
+// ---- what the game can lock -------------------------------------------------------------------------------------------------------
+namespace locks {
+uint8_t g_flags[6] = {0, 9, 4, 14, 0, 0};  // of the items 1 to 6
+uint8_t g_rows[8 * 16], g_items[6 * 0x68], g_awards[5 * 0x70], g_paidItem[0x18], g_startItem[0x18], g_startFlags[0xC];
+uint8_t g_catalog[0x68], g_awardList[0x28];
+struct { uint32_t size, count; void* rows; } g_table = {8, 6, g_rows};
+template <class T> void put(uint8_t* at, T v) { std::memcpy(at, &v, sizeof v); }
+
+// 1 and 2 are vehicle parts (2 of a paid edition), 3 a weapon, 4 an open part, 5 clothes an award opens, 6 clothes nothing opens.
+void build() {
+    const uint32_t types[6] = {0x7A5E4819, 0x7A5E4819, 0xE68A4A98, 0x7A5E4819, 0xC2286F01, 0xB9B40A57};
+    for (uint32_t i = 0; i < 6; ++i) {
+        put(g_items + i * 0x68 + 0x10, i + 1);
+        put(g_items + i * 0x68 + 0x18, types[i]);
+        put(g_rows + (i + 1) * 16, i + 1);
+        put(g_rows + (i + 1) * 16 + 8, &g_flags[i]);
+    }
+    put(g_catalog + 0x58, &g_items[0]);
+    put(g_catalog + 0x60, uint16_t(6));
+    const uint32_t ids[5] = {0x001414A1, 0x370622CB, 0x612037F0, 0x90EE1CD2, 0xE3A29974};
+    for (int i = 0; i < 5; ++i) {
+        put(g_awards + i * 0x70, ids[i]);
+        put(g_awards + i * 0x70 + 0x30, i == 4 ? &g_startItem[0] : &g_paidItem[0]);
+        put(g_awards + i * 0x70 + 0x38, uint16_t(1));
+    }
+    put(g_paidItem, 2u);
+    put(g_startItem, 5u);
+    put(g_startItem + 8, &g_startFlags[0]);
+    put(g_startItem + 0x10, uint16_t(1));
+    g_startFlags[4] = 1;
+    put(g_awardList + 0x18, &g_awards[0]);
+    put(g_awardList + 0x20, uint16_t(5));
+}
+}  // namespace locks
+
 }  // namespace
+
+uint64_t testPlace(uint32_t at) {
+    if (at == 0xABB75A0) return reinterpret_cast<uint64_t>(&locks::g_catalog);
+    return at == 0xABB81F8 ? reinterpret_cast<uint64_t>(&locks::g_awardList) : reinterpret_cast<uint64_t>(&locks::g_table);
+}
+void testUnlock(uint32_t item, uint8_t flags) { locks::g_flags[item - 1] = flags; }
 
 int64_t testBank(int64_t amount) { return g_bank = std::min<int64_t>(100000, g_bank + amount); }
 
@@ -629,6 +676,12 @@ int main(int argc, char** argv) {
     check(g_carried == std::vector<uint32_t>{two, four}, "nor without the places");
     g_places = true;
     g_phantom = 0;
+    g_carried = {one};
+    g_holster = 0x78F78BAD;  // the AdB PD-90
+    g_handed = 0;
+    rifle(1);
+    check(g_carried == std::vector<uint32_t>{one, two} && g_handed == 1, "an SMG in a handgun's place leaves both long guns theirs");
+    g_holster = 0;
     tap(VK_BACK); pick("Remove Carried"); frames(130);
     tap(VK_BACK);
 
@@ -961,6 +1014,26 @@ int main(int argc, char** argv) {
     tap(VK_RETURN); frames(1);
     check(!drawn("Beach Run") && drawn("Dock Run") && read().find("Beach Run") == std::string::npos, "Delete Race");
     g_inCar = false;
+
+    // Unlocks.
+    locks::build();
+    const auto flagsAre = [](std::vector<uint8_t> want) { return std::equal(want.begin(), want.end(), locks::g_flags); };
+    for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+    pick("Player"); pick("Unlocks"); frames(10);
+    check(drawn("1 of 2") && drawn("1 of 1") && flagsAre({0, 9, 4, 14, 0, 0}), "Unlocks counts what is locked and changes nothing");
+    if (pictures) picture("unlocks");
+    pick("Vehicle Parts"); frames(60);
+    check(flagsAre({14, 9, 4, 14, 0, 0}) && drawn("0 of 2"), "vehicle parts open, a paid edition's stays");
+    check(said("Unlocks: the vehicle parts are open. Open the shop again to see them"), "and it says so");
+    pick("Weapons"); pick("Clothes & Looks"); frames(60);
+    check(flagsAre({14, 9, 14, 14, 14, 0}), "weapons and clothes too, but not what the game never hands out");
+    locks::g_flags[0] = 0;
+    frames(700);
+    check(flagsAre({14, 9, 14, 14, 14, 0}), "loading a save locks it: it opens again");
+    on("Vehicle Parts"); tap(VK_RETURN); frames(60);
+    check(flagsAre({0, 9, 14, 14, 14, 0}) && said("Unlocks: the locks are back on the vehicle parts"), "switched off, the locks are back");
+    on("Weapons"); tap(VK_RETURN); on("Clothes & Looks"); tap(VK_RETURN); frames(60);
+    check(flagsAre({0, 9, 4, 14, 0, 0}), "on all of them");
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

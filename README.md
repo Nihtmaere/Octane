@@ -14,6 +14,8 @@ scratch and still in development.
 - **Teleport:** to your waypoint, and back
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
+- **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
+  completed by it, and the items of paid editions are left alone.
 
 Copy `Octane.asi` and the `Octane` folder beside `ViceHook.dll`. Your settings are in `Octane\settings.ini`. Don't run it together with
 Octane 1.x or Kerosene: both would change the same things.

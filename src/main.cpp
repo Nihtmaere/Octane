@@ -54,6 +54,7 @@ void script() {
     speedo::start();
     race::start();
     story::start();
+    unlocks::start();
     config::load();
     bool greeted = false;
     for (;;) {
@@ -71,6 +72,7 @@ void script() {
             teleport::tick(now);
             race::tick(now);
             story::tick(now);
+            unlocks::tick(now);
             guard::tick(now);
         }
         config::tick(now);

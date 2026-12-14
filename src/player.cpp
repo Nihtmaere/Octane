@@ -84,6 +84,7 @@ menu::Page* page() {
         p.open("Movement", &s_movement, "Stamina, falling over, and Noclip.");
         p.open("Cash & Bank", cash::page(), "The wallet and the BuckMe account.");
         p.open("Jason & Lucia", story::page(), "Keep their criminal profiles and their relationship as they are.");
+        p.open("Unlocks", unlocks::page(), "What the shops keep for challenges, races and the story.");
     };
     return &s_page;
 }

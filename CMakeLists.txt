@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
-set(SOURCES src/cash.cpp src/common.cpp src/config.cpp src/find.cpp src/speedo.cpp src/race.cpp src/guard.cpp src/menu.cpp src/pad.cpp src/player.cpp src/shop.cpp src/spawner.cpp src/noclip.cpp src/vehicle.cpp src/weapons.cpp src/teleport.cpp
+set(SOURCES src/cash.cpp src/common.cpp src/config.cpp src/find.cpp src/speedo.cpp src/race.cpp src/guard.cpp src/menu.cpp src/pad.cpp src/player.cpp src/shop.cpp src/spawner.cpp src/noclip.cpp src/vehicle.cpp src/weapons.cpp src/teleport.cpp src/unlocks.cpp
             src/story.cpp src/main.cpp)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 add_compile_options(/W4 /WX /utf-8)
