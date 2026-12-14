@@ -272,7 +272,6 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Unlocks";
-    s_page.active = [] { return g_on[kParts].on || g_on[kWeapons].on || g_on[kClothes].on; };
     s_page.fill = [](menu::Page& p) {
         g_asked = true;
         p.toggle("Vehicle Parts", &g_on[kParts].on, "Underglow, wheels and the other parts kept for a challenge, a race or the story: open in the mod shops.");

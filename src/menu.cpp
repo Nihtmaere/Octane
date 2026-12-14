@@ -29,6 +29,8 @@ std::function<void(int)> g_askDone;
 int g_menuKey = VK_F12;
 float g_x = 0.03f, g_y = 0.06f;
 bool g_blockKeys = true;
+std::string g_seen;          // the new features you have been on, each with a comma behind it
+std::string g_freshHere;     // the one the cursor is on
 
 // ---- looks: the colours of Octane's own logo ------------------------------------------------------------------------------
 constexpr uint32_t kPurple = 0x7B2CFF, kBlue = 0x1F7BFF, kCyan = 0x19F0FF;
@@ -55,6 +57,18 @@ void gradient(float x, float y, float w, float h, uint32_t alpha) {
     }
 }
 
+// ---- the dots on new features -----------------------------------------------------------------------------------------------
+bool isFresh(const std::string& name) { return !name.empty() && ("," + g_seen).find("," + name + ",") == std::string::npos; }
+
+// The dot goes when the cursor leaves the row or the menu closes: while you are on it, it still says which one is new.
+void standOn(const std::string& name) {
+    if (name == g_freshHere) return;
+    if (isFresh(g_freshHere)) g_seen += g_freshHere + ",";
+    g_freshHere = name;
+}
+
+void dot(float right, float y) { drawRect(right - 0.0035f, y + 0.0150f, 0.0035f, 0.0062f, kCyan << 8 | 0xFF); }
+
 // ---- moving around --------------------------------------------------------------------------------------------------------
 void show(Page& p) {
     p.rows.clear();
@@ -78,8 +92,10 @@ void setOpen(bool open) {
     s_noted = s_noted || open;
     g_open = open;
     g_heldKey = 0;
-    if (!open) g_quietUntil = seconds() + 0.25;
-    if (!open) return;
+    if (!open) {
+        g_quietUntil = seconds() + 0.25;
+        return standOn("");
+    }
     if (g_path.empty()) g_path.push_back(g_first);
     show(*g_path.back());
 }
@@ -238,6 +254,7 @@ void draw() {
     if (n > kRowsShown)
         drawText(format("%d / %d", p.cursor + 1, n).c_str(), g_x + kWidth - kPad, y + 0.0095f, 0.0165f, kDim, 2);
     y += kTitleH;
+    standOn(n ? p.rows[size_t(p.cursor)].fresh : "");
     const int shown = std::min(n, kRowsShown);
     drawRect(g_x, y, kWidth, kRowH * float(std::max(1, shown)), kBack);
     if (!n) drawText("Nothing here", g_x + kPad, y + 0.007f, kText, kDim, 0);
@@ -272,13 +289,14 @@ void draw() {
             else drawRect(bx, by, w, h, 0xFFFFFF30);
             drawText(*row.toggle ? "ON" : "OFF", bx - 0.005f, y + 0.0085f, 0.017f, *row.toggle ? kCyan << 8 | 0xFF : 0x9AA3B890, 2);
             drawRect(*row.toggle ? bx + w - 0.0095f : bx + 0.0015f, by + 0.0025f, 0.008f, h - 0.005f, kWhite);
+            if (isFresh(row.fresh)) dot(bx - 0.030f, y);
             y += kRowH;
             continue;
         }
         if (row.target && !(here && row.turn)) {
             drawText(">", right, y + 0.0065f, kText, kDim, 2);
             right -= 0.0115f;
-            if (row.target->active && row.target->active()) drawRect(right - 0.0035f, y + 0.0150f, 0.0035f, 0.0062f, kCyan << 8 | 0xFF);
+            if (std::any_of(row.target->news.begin(), row.target->news.end(), isFresh)) dot(right, y);
         }
         if (row.value) {
             const std::string v = row.value();
@@ -356,6 +374,7 @@ void start(Page* first) {
     config::bind("menu.x", &g_x, 0.f, 1.f - kWidth);
     config::bind("menu.y", &g_y, 0.f, 0.36f);
     config::bind("menu.block_keyboard", &g_blockKeys);
+    config::bind("menu.seen", &g_seen);
 }
 
 bool isOpen() { return g_open; }

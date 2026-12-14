@@ -75,6 +75,12 @@ bool drawn(const char* text) {
     return false;
 }
 // The row the cursor is on: the one beside the bright edge.
+std::string here();
+int dots() {  // marks of new features
+    int n = 0;
+    for (const std::string& s : g_strokes) n += s[0] == 'R' && s.find("\t0.003500\t0.006200\t") != std::string::npos;
+    return n;
+}
 std::string here() {
     float y = -1;
     for (const std::string& s : g_strokes) {
@@ -606,6 +612,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
+    check(dots() == 2, "Home: dots where something new is, Player and Vehicle");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -613,9 +620,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
+    check(dots() == 1, "a dot on the new feature");
+    if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
+    tap(VK_GAMEPAD_DPAD_DOWN);
+    check(here() == "Infinite Focus" && dots() == 1, "also while you are on it");
+    tap(VK_GAMEPAD_DPAD_UP);
+    check(dots() == 0, "not after that");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -656,11 +669,15 @@ int main(int argc, char** argv) {
     g_hasFocus = true; tap(VK_RETURN); g_focus = 2; frames(60);
     check(g_focus == 2, "switched off, it drains as usual");
     on("God Mode");
+    check(dots() == 0, "it goes when you have seen it, whatever is switched on");
+    frames(90);
+    check(settings().find("menu.seen=focus,") != std::string::npos, "and settings.ini remembers that");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK); tap(VK_BACK);
+    check(dots() == 1, "Home: only Vehicle still has something new");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");

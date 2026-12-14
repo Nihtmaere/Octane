@@ -70,7 +70,6 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Speedometer";
-    s_page.active = [] { return g_on; };
     s_page.fill = [](menu::Page& p) {
         p.toggle("Speedometer", &g_on, "A dial with your speed while you drive, fly or sail.");
         p.choice("Unit", &g_unit, kUnits, "Miles or kilometres an hour.");

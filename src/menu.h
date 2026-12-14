@@ -21,6 +21,7 @@ struct Row {
     bool field = false;                      // shows what is being typed
     bool heading = false;                    // the name of the group of rows below it
     bool quiet = false;                      // text only: the cursor skips it
+    std::string fresh;                       // a new feature: a name of its own for the dot, which goes once you have been on the row
 };
 
 struct Page {
@@ -28,7 +29,7 @@ struct Page {
     std::function<void(Page&)> fill;
     std::vector<Row> rows;
     int cursor = 0, top = 0;
-    std::function<bool()> active;            // something in it is on: a mark on the row that opens it
+    std::vector<std::string> news;           // the `fresh` of the rows in it and in the pages below it: a dot on the row that opens it
     std::string* typing = nullptr;           // letters typed while the page is shown go here, and the page is filled again
 
     Row& button(const std::string& label, const std::string& help, std::function<void()> run);

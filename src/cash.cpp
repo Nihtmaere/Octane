@@ -202,7 +202,6 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Cash & Bank";
-    s_page.active = [] { return g_keep.on; };
     s_page.fill = rows;
     return &s_page;
 }

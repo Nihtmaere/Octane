@@ -500,7 +500,6 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Street Races";
-    s_page.active = [] { return g_state == State::Recording || running(); };
     s_page.fill = fill;
     return &s_page;
 }

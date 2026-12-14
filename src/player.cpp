@@ -76,14 +76,12 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page, s_wanted, s_movement;
     s_wanted.title = "Wanted Level";
-    s_wanted.active = [] { return g_neverWanted.on || g_ignored.on; };
     s_wanted.fill = [](menu::Page& p) {
         p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars.");
         p.toggle("Everyone Ignores You", &g_ignored.on, "People, gangs and the police leave you alone.");
         p.button("Clear Wanted Level", "Ends the chase you're in.", clearWanted);
     };
     s_movement.title = "Movement";
-    s_movement.active = [] { return g_stamina.on || g_noRagdoll.on || noclip::flying(); };
     s_movement.fill = [](menu::Page& p) {
         p.toggle("Infinite Stamina", &g_stamina.on, "Sprint and swim without getting tired.");
         p.toggle("No Ragdoll", &g_noRagdoll.on, "Hits and falls don't knock you over.");
@@ -91,10 +89,11 @@ menu::Page* page() {
         noclip::rows(p);
     };
     s_page.title = "Player";
+    s_page.news = {"focus"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
-        p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.");
+        p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.").fresh = "focus";
         p.open("Wanted Level", &s_wanted, "The police and everyone else.");
         p.open("Movement", &s_movement, "Stamina, falling over, and Noclip.");
         p.open("Cash & Bank", cash::page(), "The wallet and the BuckMe account.");
