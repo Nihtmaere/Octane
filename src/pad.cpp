@@ -15,6 +15,7 @@ bool g_dualSense = false, g_reading = false, g_known = false;
 OVERLAPPED g_read;
 uint8_t g_report[1024];
 VhPad g_now{};
+bool g_disguised = false;       // ViceHook sees our PlayStation pad too, as an Xbox one (DS4Windows and the like do that)
 WORD g_told = 0;                // the buttons `key` knows to be down
 
 const struct { WORD bit; DWORD code; } kKeys[] = {
@@ -136,7 +137,9 @@ void tick(double now, void (*key)(DWORD code, bool down)) {
         if (!startRead()) close();
     }
     VhPad other;
-    const bool ours = g_known && inFront() && !hook::pad(&other);  // a pad ViceHook sees comes through its key handler
+    const bool seen = hook::pad(&other);
+    const bool ours = g_known && inFront() && !seen;  // a pad ViceHook sees comes through its key handler
+    if (seen && other.buttons) g_disguised = g_known && (g_now.buttons & other.buttons) != 0;
     const WORD down = ours ? g_now.buttons : WORD(0);
     const WORD changed = WORD(down ^ g_told);
     g_told = down;
@@ -157,7 +160,7 @@ bool playStation() {
 #ifdef OCTANE_TEST
     if (testState(&other)) return true;
 #endif
-    return g_known && !hook::pad(&other);
+    return g_known && (g_disguised || !hook::pad(&other));
 }
 
 }  // namespace pad

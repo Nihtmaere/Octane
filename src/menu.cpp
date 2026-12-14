@@ -178,7 +178,7 @@ void drawFooter(const Page& p, float y) {
         {"Select", row && (row->pick || row->target)},
         {g_path.size() > 1 ? "Back" : "Close", true},
     };
-    const int set = !g_onPad ? 0 : pad::playStation() ? 2 : 1;
+    const int set = int(input());
     constexpr float kIcon = 0.0125f, kAt[4] = {0, 0.0575f, 0.1215f, 0.1810f};  // even gaps between the four
     for (int i = 0; i < 4; ++i) {
         const float x = g_x + kPad + kAt[i];
@@ -303,6 +303,7 @@ void start(Page* first) {
 }
 
 bool isOpen() { return g_open; }
+Input input() { return !g_onPad ? Input::Keyboard : pad::playStation() ? Input::PlayStation : Input::Xbox; }
 void refresh() { g_refill = true; }
 bool askingKey() { return bool(g_askDone); }
 
@@ -317,6 +318,7 @@ void key(DWORD code, bool down, bool repeat) {
         if (int(code) == g_heldKey) g_heldKey = 0;
         return;
     }
+    if (g_onPad != isPad(code)) g_refill = true;
     g_onPad = isPad(code);
     if (repeat) return;  // frame() makes its own repeats, the same for keyboard and pad
     if (g_askDone) {
@@ -379,7 +381,9 @@ std::string keyName(int code) {
 std::string openKeys() { return keyName(g_menuKey) + " or R1 / RB + D-pad Left"; }
 
 void fillSettings(Page& page) {
-    page.button("Menu Key", "Opens and closes the menu. On a pad it is R1 (RB) + D-pad Left.", [] {
+    page.button("Menu Key", input() == Input::Keyboard ? "Opens and closes the menu." : input() == Input::Xbox ?
+                "Opens and closes the menu. On your controller it is RB + D-pad Left." :
+                "Opens and closes the menu. On your controller it is R1 + D-pad Left.", [] {
         askKey("the menu", [](int code) {
             Nav nav;
             if (!code) return;

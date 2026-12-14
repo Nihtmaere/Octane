@@ -45,6 +45,9 @@ bool isOpen();
 void refresh();                              // fill the shown page again before the next frame
 void fillSettings(Page& page);               // the rows of the Settings page
 std::string keyName(int code);
+// What you play with, going by the last button: a page is filled again when it changes, so its texts can name the right ones.
+enum class Input { Keyboard, Xbox, PlayStation };
+Input input();
 std::string openKeys();                      // how the menu opens, for the greeting
 // Shows "press a key" and hands the next one over (0: cancelled with Escape).
 void askKey(const std::string& what, std::function<void(int)> done);

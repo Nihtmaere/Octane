@@ -347,11 +347,24 @@ int main(int argc, char** argv) {
     check(drawn("God Mode") && drawn("Never Wanted"), "Enter opens Player");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(pictured("a") && pictured("b") && !pictured("key_enter"), "a pad's buttons once you use one");
+    check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
+    tap(VK_GAMEPAD_DPAD_UP);
+    if (pictures) picture("footer_xbox");
+    for (int i = 0; i < 7; ++i) tap(VK_GAMEPAD_DPAD_DOWN);
+    tap(VK_GAMEPAD_A);
+    const auto help = [](const char* words) {
+        for (const std::string& s : g_drawn) if (s.find(words) != std::string::npos) return true;
+        return false;
+    };
+    check(drawn("Noclip") && help("RT up") && !help("R2"), "the texts name Xbox buttons");
+    tap(VK_DOWN); tap(VK_UP);
+    check(help("Space up") && !help("RT up"), "or keys");
+    tap(VK_GAMEPAD_B);
+    for (int i = 0; i < 6; ++i) tap(VK_GAMEPAD_DPAD_UP);
     g_padOn = true;
     tap(VK_GAMEPAD_DPAD_UP);
     check(pictured("cross") && pictured("circle") && !pictured("a"), "and a PlayStation pad's own");
-    if (pictures) picture("footer");
+    if (pictures) picture("footer_ps");
     g_padOn = false;
     tap(VK_RETURN); frames(60);
     check(g_godMe, "God Mode on");
