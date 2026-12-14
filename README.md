@@ -8,7 +8,7 @@ scratch and still in development.
 - **Player:** god mode, heal, stamina, focus, no ragdoll, everyone ignores you, never wanted, noclip (Page Up), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
-- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, never fall off bikes. Search finds a vehicle by name, and right marks it as a favorite.
+- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes. Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back

@@ -6,7 +6,7 @@
 namespace vehicle {
 namespace {
 
-Switch g_unbreakable, g_fuel, g_stayOn;
+Switch g_unbreakable, g_fuel, g_boost, g_stayOn;
 Vehicle g_fuelled;              // the vehicle Infinite Fuel is on
 Vehicle g_protected;            // the vehicle Unbreakable is on
 int g_proofs = 0;               // what the game itself had made it proof against
@@ -124,6 +124,34 @@ void fuel(double now) {
     if (fresh) tellFuel("kept full", v);
 }
 
+// A vehicle's nitrous bottle has a size, what is left in it, and whether it is in use. Without a bottle its size is 0.
+bool hasBottle(const Vehicle& v) { return vh::invoke<BOOL>(0xCAC43A3DF62352DDull, v) != FALSE; }
+bool boosting(const Vehicle& v) { return vh::invoke<BOOL>(0x6A3A984C13B3B0E7ull, v) != FALSE; }
+void fillBottle(const Vehicle& v) { vh::invoke<void>(0xF8608BD96BB7A1E7ull, v, 1.f); }  // a share of the size
+
+// Every frame, so that a small bottle doesn't run dry in between.
+void boost() {
+    static Vehicle s_in;     // the vehicle the log has told about
+    static bool s_used = false;
+    const bool asked = g_boost.step() == Change::On;
+    if (!g_boost.on) return;
+    const Vehicle v = game::myVehicle();
+    if (!v.valid()) return;
+    const bool has = hasBottle(v);
+    if (asked && !has) say("This vehicle has no nitrous: the Mod Shop has it, under Performance");
+    if (asked || v != s_in) {
+        s_in = v;
+        s_used = false;
+        note(has ? "boost: kept full" : "boost: this vehicle has no nitrous");
+    }
+    if (!has) return;
+    fillBottle(v);
+    if (!s_used && boosting(v)) {
+        s_used = true;
+        note("boost: in use, and kept full");
+    }
+}
+
 // How easily you come off a bike: 0 is the game's own, 1 is never. It belongs to you, not to the bike.
 void stayOn(double now) {
     static Timer timer{0.5};
@@ -137,18 +165,20 @@ void stayOn(double now) {
 void start() {
     config::bind("vehicle.unbreakable", &g_unbreakable.on);
     config::bind("vehicle.infinite_fuel", &g_fuel.on);
+    config::bind("vehicle.infinite_boost", &g_boost.on);
     config::bind("vehicle.stay_on_bikes", &g_stayOn.on);
 }
 
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "bike"};
+    s_page.news = {"fuel", "boost", "bike"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
         p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.").fresh = "fuel";
+        p.toggle("Infinite Boost", &g_boost.on, "Nitrous never runs out, in any vehicle that has it. The Mod Shop fits it, under Performance.").fresh = "boost";
         p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
         p.open("Speedometer", speedo::page(), "A dial with your speed.");
     };
@@ -158,6 +188,7 @@ menu::Page* page() {
 // The vehicle you drove last stays protected when you get out, until you get in another one.
 void tick(double now) {
     fuel(now);
+    boost();
     stayOn(now);
     static Timer timer{0.5};
     g_unbreakable.step();

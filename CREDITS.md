@@ -18,7 +18,7 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and the style of a marker on the map (`blip_style_waypoint`),
   and where the game keeps the functions that pay into the BuckMe account (found by realKarasu, KillianG and letilav0/VISE).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
-- **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level.
+- **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
 - **Gamen0ut** and **woxa99**, in their pull requests to Kerosene: that Focus is the special ability in place 0, and which native charges it.
 - **Wine's** `gameinput.idl`: the order of the functions in Microsoft's GameInput interface.
 

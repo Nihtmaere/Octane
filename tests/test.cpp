@@ -151,6 +151,8 @@ float g_bondNow = 40;
 float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus meter of 13
 bool g_hasFocus = true;
 Entity g_fuelOf;
+float g_bottle = 0, g_nitrous = 0;  // its size, and what is left
+bool g_boosting = false;
 uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
 int g_spare = 0, g_mostSpare = 200, g_spareSets = 0, g_offBike = 0;
 bool g_noReload = false;
@@ -170,6 +172,9 @@ void world() {
     n[0xE4B883B7859ACA96ull] = [](const Cells& a, uint64_t*) { g_offBike = int(a[2]); };
     n[0x6B5AE56CDDA2D72Aull] = [](const Cells& a, uint64_t*) { g_fuelOf = arg<Entity>(a, 0); g_leastFuel = arg<float>(a, 2); g_tank = std::max(g_tank, g_leastFuel * 50); };
     n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
+    n[0xCAC43A3DF62352DDull] = [](const Cells&, uint64_t* r) { r[0] = g_bottle > 0; };
+    n[0x6A3A984C13B3B0E7ull] = [](const Cells&, uint64_t* r) { r[0] = g_boosting; };
+    n[0xF8608BD96BB7A1E7ull] = [](const Cells& a, uint64_t*) { g_nitrous = g_bottle * arg<float>(a, 2); };
     n[0xA062B76B21937A68ull] = [](const Cells& a, uint64_t* r) { r[0] = g_hasFocus && a[2] == 0; };
     n[0xCB46515410D66217ull] = [](const Cells&, uint64_t* r) { give(r, g_focus); };
     n[0x8C63A2329E25363Cull] = [](const Cells& a, uint64_t*) { if (a[2] == 0) g_focus = std::min(13.f, g_focus + std::min(7.f, arg<float>(a, 3))); };
@@ -915,6 +920,15 @@ int main(int argc, char** argv) {
     g_inCar = false; tap(VK_RETURN); frames(5);
     check(g_leastFuel == 0 && g_fuelOf == other, "switched off, fuel runs down as usual");
     g_ride = mineNow;
+    g_inCar = true; on("Infinite Boost"); tap(VK_RETURN); frames(3);
+    check(said("This vehicle has no nitrous: the Mod Shop has it, under Performance") && g_nitrous == 0, "Infinite Boost says when a vehicle has none");
+    g_bottle = 6; g_nitrous = 2; g_boosting = true; frames(2);
+    check(g_nitrous == 6, "nitrous is full once it has some");
+    g_nitrous = 5; frames(1);
+    check(g_nitrous == 6, "and filled again every frame while you use it");
+    tap(VK_RETURN); frames(2); g_nitrous = 3; frames(30);
+    check(g_nitrous == 3, "switched off, it runs out as usual");
+    g_bottle = 0; g_boosting = false;
     g_inCar = true; g_carSpeed = 44.704f; frames(120);
     check(drawn("100") && drawn("MPH") && drawn("PEAK 100") && drawn("200"), "the speedometer: 100 mph");
     pick("Speedometer");
