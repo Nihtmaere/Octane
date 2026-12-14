@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 ZIG="${ZIG:-zig}"
-FLAGS="-target x86_64-windows-gnu -std=c++17 -O2 -Wall -Wextra -Werror -DNOMINMAX -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -Isdk/inc"
+FLAGS="-target x86_64-windows-gnu -std=c++17 -O2 -Wall -Wextra -Wshadow-all -Werror -DNOMINMAX -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -isystem sdk/inc"
 mkdir -p build
 "$ZIG" c++ $FLAGS -DOCTANE_TEST -DVICEHOOK_BUILDING src/*.cpp tests/test.cpp -o build/octane_test.exe -luser32
 ./build/octane_test.exe "$@"
