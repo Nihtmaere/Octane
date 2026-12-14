@@ -129,6 +129,8 @@ std::map<uint32_t, float> g_score;
 std::map<uint32_t, int> g_condition;
 float g_bondNow = 40;
 
+bool g_places = true;            // the game says which weapon is where
+
 void world() {
     auto& n = g_natives;
     n[0x582C0998B0981713ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_clock); };
@@ -149,7 +151,15 @@ void world() {
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
     n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
-    n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if (a[2] == 2 && !g_carried.empty()) g_carried.erase(g_carried.begin()); };
+    n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if ((a[2] == 2 || a[2] == 3) && !g_carried.empty()) g_carried.pop_back(); };  // the newest goes
+    n[0x465FE2ABC5781BB4ull] = [](const Cells& a, uint64_t* r) {
+        const size_t i = a[3] == 9 ? 0 : a[3] == 10 ? 1 : 9;
+        if (!g_places || i >= g_carried.size()) return;
+        *reinterpret_cast<uint32_t*>(a[2]) = g_carried[i];
+        r[0] = 1;
+    };
+    n[0xA71ADD9A96D61DDEull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<uint64_t*>(a[2]) = 0x100 + a[3]; r[0] = 1; };
+    n[0x6E7EEB7AAE3C48EAull] = [](const Cells& a, uint64_t*) { g_carried.erase(g_carried.begin() + int(*reinterpret_cast<uint64_t*>(a[2]) - 0x109)); };
     n[0xAB6883F352096D4Dull] = [](const Cells& a, uint64_t*) { g_hand = uint32_t(a[2]); };
     n[0xF848F103C6D37271ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] != spawner::modelKey("thrax"); };
     n[0x622A2E49ED7C4747ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
@@ -588,6 +598,22 @@ int main(int argc, char** argv) {
     check(said("No room for the Pistol: remove a weapon first") && g_carried.size() == 2, "full hands are said, nothing is lost");
     tap(VK_BACK); pick("Remove Carried"); frames(130);
     check(g_carried.empty(), "Remove Carried");
+    pick("Assault Rifles");
+    const auto rifle = [](int row) {  // gives the one in that row
+        for (int i = 0; i < row; ++i) tap(VK_DOWN);
+        tap(VK_RETURN); frames(150);
+        for (int i = 0; i < row; ++i) tap(VK_UP);
+        return g_hand;
+    };
+    const uint32_t a = rifle(0), b = rifle(1), c = rifle(2);
+    check(a != b && g_carried == std::vector<uint32_t>{b, c}, "three rifles: the first one makes way");
+    const uint32_t d = rifle(3);
+    check(g_carried == std::vector<uint32_t>{c, d}, "then the second, not the newest again");
+    g_places = false;
+    const uint32_t e = rifle(4);
+    check(g_carried == std::vector<uint32_t>{d, e}, "the same when the game doesn't say where they are");
+    g_places = true;
+    tap(VK_BACK); pick("Remove Carried"); frames(130);
     tap(VK_BACK);
 
     check(spawner::modelKey("banshee") == 0x4892BE1F9E76DE37ull && spawner::modelKey("player_story000_00") == 0x6B13B6B43F959856ull &&
