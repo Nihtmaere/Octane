@@ -506,40 +506,47 @@ int main(int argc, char** argv) {
 
     const float kQuarter = 1.5707963f;
     auto flyTo = [&](float dx, float dy, float dz) {
-        const Vector3 from = g_pos;
+        const Vector3 from = g_camAt;
         g_keys('W', 1, 0, FALSE, FALSE, FALSE, FALSE);
         frames(60);
         g_keys('W', 1, 0, FALSE, FALSE, TRUE, TRUE);
         frames(60);
-        const float x = g_pos.x - from.x, y = g_pos.y - from.y, z = g_pos.z - from.z;
+        const float x = g_camAt.x - from.x, y = g_camAt.y - from.y, z = g_camAt.z - from.z;
         return x * dx + y * dy + z * dz > 0.95f * std::sqrt(x * x + y * y + z * z) && x * x + y * y + z * z > 300;
     };
     g_look = game::vec(0, 0, kQuarter);  // facing west, in radians, from 4 m behind
     g_eye = game::vec(g_pos.x + 4, g_pos.y, g_pos.z + 0.5f);
     tap(VK_PRIOR); frames(2);
-    check(g_frozen && !g_visible, "Page Up: Noclip on, and you are hidden");
+    check(g_frozen && !g_visible && g_camOn, "Page Up: Noclip on: a camera of our own, and you are hidden");
     const int moves = g_moves;
     frames(30);
     check(g_moves == moves, "hanging still moves nothing");
     check(flyTo(-1, 0, 0), "forward goes where the camera looks: west");
+    check(g_moves > moves && g_moves - moves <= 8, "you are only brought along now and then");
+    check(std::fabs(g_pos.x - g_camAt.x) < 25, "and stay near the camera");
     g_look = game::vec(0.7853982f, 0, -kQuarter);
     check(flyTo(0.7071f, 0, 0.7071f), "east and half up");
-    check(!g_camOn, "the game's camera stays until the right stick is used");
     g_padNow.thumbRX = 32767;  // to the right: from east to south in a good half second
     g_padOn = true;
     frames(34);
-    check(g_camOn && g_camAt.y > g_camTo.y + 2 && std::fabs(g_camAt.x - g_camTo.x) < 1, "the right stick turns the camera around you");
+    check(g_camTo.y < g_camAt.y - 13 && std::fabs(g_camAt.x - g_camTo.x) < 6, "the right stick turns the camera");
     g_padNow.thumbRX = 0;
     g_padNow.thumbLY = 32767;
-    const Vector3 before = g_pos;
+    const Vector3 before = g_camAt;
     frames(60);
-    check(g_pos.y < before.y - 8, "and forward follows it: south");
+    check(g_camAt.y < before.y - 8, "and forward follows it: south");
     g_padOn = false;
     g_held = {0x4, 1, 1, 1, 1, 0.5f, 0};
     check(gameSees().buttons == 0 && gameSees().leftX == 0 && gameSees().rightX == 0, "while flying the game gets nothing from the pad");
     g_held = {};
+    g_loaded = false;
     tap(VK_PRIOR); frames(2);
-    check(!g_frozen && !g_camOn && g_visible, "and off, with the game's camera back");
+    check(!g_camOn && g_visible && std::fabs(g_pos.x - g_camAt.x) + std::fabs(g_pos.y - g_camAt.y) + std::fabs(g_pos.z - g_camAt.z) < 0.01f,
+          "off: the game's camera is back, and you are where ours was");
+    check(g_frozen, "held still while the ground there loads");
+    g_loaded = true;
+    frames(2);
+    check(!g_frozen, "and let go when it has");
 
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
