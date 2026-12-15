@@ -20,6 +20,9 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and what SET_WEATHER_TYPE's arguments do, how the weather goes back to the game's own, the names of the weather types, and that
   a negative wind speed hands the wind back to the weather (its weather notes, from game build 1.0.2.1).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
+- **GTA 6 save editor** by Ethan Aldrich (MIT, https://github.com/0x000NULL/gta6-save-editor): which parts go in which slot, for the colors,
+  finishes and lights in `src/colors.h`. Their names are from Kerosene's data files (MIT).
+- **VISE** by letilav0 (MIT): the native that tells the color of a paint.
 - **Syarx**, pull request 85 to Kerosene (after worldsmith by worldsmithh): which calls make the police forget you, for Clear Wanted
   Level. None of the code is used.
 - **Daniel210191**, pull request 134 to Kerosene: where Jason's and Lucia's training levels are kept, how they are found, their

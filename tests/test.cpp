@@ -1,5 +1,6 @@
 // The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
 // the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
+#include "../src/colors.h"
 #include "../src/common.h"
 #include "../src/features.h"
 #include "../src/guard.h"
@@ -322,6 +323,12 @@ void stubs() {
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
     n[0x0368842118780FA2ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[1]) == 0x7C407083 ? uint64_t(g_cash) : 0; };
     n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
+    n[0xCC9674C536710C5Cull] = [](const Cells& a, uint64_t* r) {  // a part's color: the main ones all around, from black
+        const auto at = std::find(std::begin(kMainColors), std::end(kMainColors), uint32_t(a[0])) - std::begin(kMainColors);
+        const int i = int(at) % 250, c[3] = {i * 7 % 256, i * 13 % 256, i * 29 % 256};
+        for (size_t k = 0; k < 3; ++k) *reinterpret_cast<int*>(a[k + 1]) = c[k];
+        r[0] = 1;
+    };
     n[0x6DEF2C9A2589560Cull] = [](const Cells&, uint64_t* r) { r[0] = spawner::modelKey("vstr"); };
     n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
     n[0xD81D29F467466460ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
@@ -549,12 +556,16 @@ BOOL removeVehiclePart(Vehicle, uint32_t part) {
 BOOL addVehiclePart(Vehicle v, uint32_t part) {
     const auto hood = [](uint32_t p) { return p == 1 || (p >= 11 && p <= 12); };
     if (part == 13) return TRUE;
+    const auto color = [](uint32_t p) { return p == 2 || std::find(std::begin(kMainColors), std::end(kMainColors), p) != std::end(kMainColors); };
+    if (color(part)) g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), color), g_parts.end());  // one part in a slot
     if (hood(part)) for (uint32_t p : {1u, 11u, 12u}) removeVehiclePart(v, p);
-    if (part == 0x1E999670 || part == 0xBD7415B9) {
-        for (uint32_t p : {2u, 3u, 21u, 22u, 31u, 32u}) removeVehiclePart(v, p);
-        const uint32_t layer = part == 0x1E999670 ? 21 : 31;
+    if (part == 0x7B31961F || part == 0xD3DC25EA) {  // a finish stands for two parts
+        for (uint32_t p : {3u, 21u, 22u, 31u, 32u}) removeVehiclePart(v, p);
+        const uint32_t layer = part == 0x7B31961F ? 21 : 31;
         g_parts.push_back(layer);
         g_parts.push_back(layer + 1);
+    } else if (part == 0x9A2FFC41) {  // the neon kit: the tubes, and white on every side
+        for (uint32_t p : {41u, 0x2A18A730u, 0x6CA7E944u, 0x469FDD01u}) g_parts.push_back(p);
     } else {
         g_parts.push_back(part);
     }
@@ -771,7 +782,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 7, "Home: dots where something new is, Player, Weapons, Vehicle, My Garage, Teleport, World and Settings");
+    check(dots() == 8, "Home: dots where something new is, Player, Weapons, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -856,7 +867,7 @@ int main(int argc, char** argv) {
     check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
           said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 7, "Home: Player (Training), Weapons, Vehicle, My Garage, Teleport, World and Settings still have something new");
+    check(dots() == 8, "Home: Player (Training), Weapons, Vehicle, Mod Shop, My Garage, Teleport, World and Settings still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -903,7 +914,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 6, "Home: the dot on World went once you were in it");
+    check(dots() == 7, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1065,19 +1076,41 @@ int main(int argc, char** argv) {
     tap(VK_UP); tap(VK_RETURN);
     check(drawn("Twin Stripe") && drawn("2") && !drawn("3"), "only the model's own liveries, named where the game has a name");
     tap(VK_BACK); tap(VK_DOWN);
-    tap(VK_RIGHT); tap(VK_RIGHT);
-    if (pictures) picture("paint");
-    check(sorted() == Ids{1, 31, 32, 0x8BC8BE8D} && drawn("< Mahogany >"), "Right twice: the second color");
-    tap(VK_LEFT); tap(VK_LEFT);
-    check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "back to stock puts both layers back");
     tap(VK_RIGHT);
-    tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
+    check(drawn("< Black >") && sorted() == Ids{1, 3, 0x8BC8BE8D, kMainColors[0]}, "Right: the first of the palette, the darkest black");
+    tap(VK_LEFT);
+    check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "Left: its own color again");
+    tap(VK_RETURN);
+    check(drawn("Black & Gray") && drawn("Red") && drawn("Blue") && !drawn("More"), "Enter: the colors by family");
+    if (pictures) picture("palette");
+    pick("Red");
+    check(drawn("HOME  >  MOD SHOP  >  PAINT  >  MAIN COLOR  >  RED") || drawn(">  MOD SHOP  >  PAINT  >  MAIN COLOR  >  RED") || drawn(">  PAINT  >  MAIN COLOR  >  RED"), "the reds");
+    if (pictures) picture("reds");
+    tap(VK_RETURN);
+    check(drawn("On") && sorted().size() == 4 && !std::count(g_parts.begin(), g_parts.end(), 2u), "one of them goes on");
+    tap(VK_BACK); pick("Stock");
+    check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D}, "Stock: its own color again");
+    tap(VK_BACK); on("Finish"); tap(VK_RIGHT); tap(VK_RIGHT);
+    check(sorted() == Ids{1, 2, 31, 32, 0x8BC8BE8D} && drawn("< Smooth Gloss >"), "Right twice: the second finish");
+    if (pictures) picture("paint");
+    tap(VK_LEFT); tap(VK_LEFT);
+    check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "back to stock puts everything back");
+    tap(VK_RIGHT);
+    tap(VK_BACK); pick("Lights & Glass");
+    on("Neon"); for (int i = 0; i < 9; ++i) tap(VK_RIGHT);
+    check(drawn("< Red >") && std::count(g_parts.begin(), g_parts.end(), 0x4B582EF5u) && std::count(g_parts.begin(), g_parts.end(), 0x3FF528DFu) &&
+          std::count(g_parts.begin(), g_parts.end(), 0x7F011FA7u) && std::count(g_parts.begin(), g_parts.end(), 41u), "Neon: red on every side, with the tubes");
+    if (pictures) picture("neon");
+    pick("Neon"); pick("Stock"); tap(VK_BACK);
+    check(sorted() == Ids{1, 2, 21, 22, 0x8BC8BE8D}, "and off again, with nothing left of it");
+    tap(VK_BACK); on("Paint"); tap(VK_DOWN);
+    tap(VK_DOWN); tap(VK_RETURN);
     check(drawn("Hood") && !drawn("Spoiler"), "a slot without choices isn't shown");
     tap(VK_LEFT);
     check(said("Hood: that one doesn't go on this vehicle") && drawn("< Stock >"), "a part that doesn't go on is said");
     tap(VK_RETURN);
     tap(VK_DOWN); tap(VK_DOWN); tap(VK_RETURN);
-    check(sorted() == Ids{12, 21, 22, 0x8BC8BE8D} && drawn("On"), "a hood from the list");
+    check(sorted() == Ids{2, 12, 21, 22, 0x8BC8BE8D} && drawn("On"), "a hood from the list");
     tap(VK_BACK); tap(VK_BACK); tap(VK_DOWN); tap(VK_RETURN);
     pick("Rims");
     check(drawn("476 found") || drawn("475 found"), "every rim on one page");
@@ -1085,7 +1118,7 @@ int main(int argc, char** argv) {
     tap('Z'); tap(VK_DOWN); tap(VK_UP);
     while (here() == "Z" || here() == "Z|") tap(VK_DOWN);
     tap(VK_RETURN);
-    check(g_parts.size() == 5 && drawn("On"), "rims by name");
+    check(g_parts.size() == 6 && drawn("On"), "rims by name");
     g_parts.push_back(0x1D07C02C);  // stage 1, from the game's own shop
     tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); pick("Performance");
     check(drawn("Full Upgrade") && drawn("Engine") && drawn("Stage 1"), "an engine upgrade fitted elsewhere is shown");
@@ -1096,7 +1129,7 @@ int main(int argc, char** argv) {
     check(drawn("< Stock >") && !std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) &&
           !std::count(g_parts.begin(), g_parts.end(), 0x1D07C02Cu), "Stock takes off the engine fitted elsewhere too");
     tap(VK_BACK); pick("Remove Tracker");
-    check(said("The tracker is off") && g_parts.size() == 4, "Remove Tracker");
+    check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
     tap(VK_BACK);

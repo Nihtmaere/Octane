@@ -12,7 +12,8 @@ scratch and still in development.
 
 - **Player:** god mode, heal, health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
-- **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
+- **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims
+  and their colors, body parts, upgrades, interior, stickers, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **My Garage:** save the vehicle you're in with every part on it, name it, and spawn it again any time (`Octane\garage.txt`)
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle

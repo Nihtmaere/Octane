@@ -5,30 +5,12 @@
 
 struct Part { uint32_t id; const char* name; };
 
-inline constexpr Part kPaint1[] = {
-    {0x1E999670, "Harbor Grey"}, {0xBD7415B9, "Mahogany"}, {0x05F909B9, "Yellow Bird"}, {0x635D3720, "Brown"},
-    {0xAD4290F0, "Dark Beige"}, {0x61474F9A, "Pistachio Green"}, {0xB0682DDC, "Dark Blue"}, {0xBFA83E59, "Met Blue"},
-    {0xF2E0D1BB, "Harbor Blue"}, {0x157F8FF3, "Pure Violet"}, {0xC2526BAE, "Pink"},
-};
-inline constexpr Part kPaint2[] = {
-    {0xB0A8AB70, "Harbor Grey"}, {0xFA3E35A5, "Mahogany"}, {0xA999392E, "Yellow Bird"}, {0x6EB5B144, "Brown"},
-    {0xEC6A476B, "Dark Beige"}, {0x72F3A38B, "Pistachio Green"}, {0xCFB2612E, "Dark Blue"}, {0x1B03E709, "Met Blue"},
-    {0x011C9F39, "Harbor Blue"}, {0x41439184, "Pure Violet"}, {0xE775A937, "Pink"},
-};
-inline constexpr Part kPaint3[] = {
-    {0xA9188516, "Harbor Grey"}, {0x4DD5EE06, "Mahogany"}, {0x66016D1F, "Yellow Bird"}, {0x59D6C304, "Brown"},
-    {0xE6830D51, "Dark Beige"}, {0xDAA709C4, "Pistachio Green"}, {0x313D5DB7, "Dark Blue"}, {0xB63945C4, "Met Blue"},
-    {0x07126057, "Harbor Blue"}, {0x55ADF132, "Pure Violet"}, {0x0062CA27, "Pink"},
-};
 inline constexpr Part kTint[] = {
     {0x9C56C109, "Front 10%, Back 40%"}, {0xB17667D3, "Front 20%, Back 50%"}, {0x20B53B47, "Front 20%, Back 70%"},
     {0x7DB06B78, "Front 40%, Back 70%"}, {0x3AE2AFEC, "Front 50%, Back 70%"}, {0x65F5E3D7, "Light Smoke"},
     {0x616A4F6A, "Medium Smoke"}, {0x2CF4CAFC, "Deep Smoke"}, {0x1B1B682D, "Dark Smoke"}, {0xEECB8EEC, "Blackout"},
     {0xCA30C7B9, "Limo Tint"}, {0xD8194106, "Murdered Out"}, {0x77551085, "Cyan"}, {0x9BD02262, "Blue"}, {0x72FB3F1D, "Green"},
     {0x47183F59, "Orange"}, {0x6180A605, "Pink"}, {0x9DF037C6, "Purple"}, {0x0B3D1D5A, "Red"}, {0x05778032, "Yellow"},
-};
-inline constexpr Part kNeon[] = {
-    {0x6B5C3311, "Blue"}, {0x9A2FFC41, "White"}, {0xCCB1EBDE, "Hot Pink"}, {0xDF912DC6, "Green"},
 };
 inline constexpr Part kRims[] = {
     {0x4C414588, "00s Classic Six Rims"}, {0x57FC5D06, "00s Crawler Rims"}, {0x59CD60A8, "00s Split Rims"},

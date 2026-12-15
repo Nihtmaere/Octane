@@ -1,9 +1,10 @@
 // Octane - the Mod Shop, for the vehicle you're in. Every look and upgrade in this game is a part with a number of its own. Left and
 // Right put the next one on at once, Enter shows them all, and the first choice is always what the vehicle came with.
 #include "features.h"
-#include "looks.h"
+#include "colors.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <cstdlib>
 #include <deque>
@@ -21,46 +22,127 @@ namespace {
 
 using Ids = std::vector<uint32_t>;
 
-enum Section { kPaintWork, kBody, kWheels, kPerformance, kGlass, kSections };
-const char* const kTitles[kSections] = {"Paint", "Body", "Wheels", "Performance", "Windows & Lights"};
+enum Section { kPaintWork, kLights, kBody, kWheels, kPerformance, kInside, kStickers, kSections };
+const char* const kTitles[kSections] = {"Paint", "Lights & Glass", "Body", "Wheels", "Performance", "Interior", "Stickers & Plates"};
 
-// `slot` is where the part goes (the game's hash of the slot's name). With a fixed list the choices are those; without one they are
-// what the game says fits this vehicle.
-constexpr uint32_t kTracker = 0x8C570222, kLivery = 0x805D8F10;
-struct Choice { Section section; const char* name; uint32_t slot; const Part* list; int count; };
-#define LIST(a) a, int(sizeof a / sizeof *a)
+// `slot` is where the part goes (the game's hash of the slot's name). Where the choices come from:
+//   Fits     what the game says fits this vehicle
+//   Presets  a fixed list of parts that stand for others: the vehicle's own list never shows them
+//   Parts    a fixed list of parts that go on as they are
+//   Colors   the same, as a palette: `layers` are lists in the same order, put on together
+//   Neon     kNeons, all sides or one
+constexpr uint32_t kTracker = 0x8C570222, kLivery = 0x805D8F10, kNeonKit = 0xCD9DE464;
+enum class From { Fits, Presets, Parts, Colors, Neon };
+struct Choice {
+    Section section;
+    const char* name;
+    uint32_t slot;
+    From from = From::Fits;
+    const Part* list = nullptr;
+    int count = 0;
+    std::array<const uint32_t*, 3> layers = {};
+    int side = 0;  // of the neon: 1 front, 2 back, 3 sides, 0 all of them
+};
+#define LIST(a) a, int(sizeof a / sizeof *a), {}, 0
+#define COLORS(a, ...) From::Colors, nullptr, int(sizeof a / sizeof *a), {a, __VA_ARGS__}, 0
+#define NEON(side) From::Neon, nullptr, int(sizeof kNeons / sizeof *kNeons), {}, side
 const Choice kChoices[] = {
-    {kPaintWork, "Main Color", 0x6111A819, LIST(kPaint1)},
-    {kPaintWork, "Second Color", 0x0EE0D415, LIST(kPaint2)},
-    {kPaintWork, "Third Color", 0xAF7C31EC, LIST(kPaint3)},
-    {kPaintWork, "Livery", kLivery, nullptr, 0},
-    {kBody, "Front Bumper", 0xE7A4B1F5, nullptr, 0},
-    {kBody, "Rear Bumper", 0x8D48FD33, nullptr, 0},
-    {kBody, "Side Skirts", 0xA0E3AB7F, nullptr, 0},
-    {kBody, "Hood", 0x659DA09B, nullptr, 0},
-    {kBody, "Trunk", 0xB55E9119, nullptr, 0},
-    {kBody, "Spoiler", 0x8CB81681, nullptr, 0},
-    {kBody, "Fenders", 0xEF9F3DC2, nullptr, 0},
-    {kBody, "Roof", 0xBC96A7E5, nullptr, 0},
-    {kBody, "Exhaust", 0x80116E55, nullptr, 0},
-    {kBody, "Bull Bars", 0x7057084C, nullptr, 0},
-    {kWheels, "Tires", 0x90C4FF07, nullptr, 0},
-    {kWheels, "Wheel Size", 0x70CC453C, nullptr, 0},
-    {kPerformance, "Engine", 0x1324C9DA, nullptr, 0},
-    {kPerformance, "Transmission", 0x03BC4FB4, nullptr, 0},
-    {kPerformance, "Induction", 0xDA2AA669, nullptr, 0},
-    {kPerformance, "Air Intake", 0xBA5DEDEE, nullptr, 0},
-    {kPerformance, "Nitrous", 0xCF237743, nullptr, 0},
-    {kPerformance, "Brakes", 0x3A25339A, nullptr, 0},
-    {kPerformance, "Suspension", 0xE6DE018F, nullptr, 0},
-    {kGlass, "Window Tint", 0x8FA5BFC6, LIST(kTint)},
-    {kGlass, "Neon", 0xE709E2D2, LIST(kNeon)},
-    {kGlass, "Headlight Tint", 0x1EAD7C99, nullptr, 0},
-    {kGlass, "Tail Light Tint", 0x95786AEB, nullptr, 0},
+    {kPaintWork, "Main Color", 0xFDB508CB, COLORS(kMainColors, nullptr, nullptr)},
+    {kPaintWork, "Second Color", 0x96853611, COLORS(kSecondColors, nullptr, nullptr)},
+    {kPaintWork, "Third Color", 0x5A3D8325, COLORS(kThirdColors, nullptr, nullptr)},
+    {kPaintWork, "Finish", 0x1B060A0C, From::Presets, LIST(kFinishes)},
+    {kPaintWork, "Livery", kLivery},
+    {kPaintWork, "Bike Colors", 0x129C95B7},
+    {kPaintWork, "Bike Engine", 0xF7BA2819},
+    {kPaintWork, "Bike Exhaust", 0xA111027A},
+    {kPaintWork, "Bike Trim", 0x19B52CA7},
+    {kPaintWork, "Boat Paint", 0xEE4632B2},
+    {kLights, "Neon", kNeonKit, NEON(0)},
+    {kLights, "Neon Front", 0x52B492A1, NEON(1)},
+    {kLights, "Neon Back", 0x15CEB2AA, NEON(2)},
+    {kLights, "Neon Sides", 0xD0A6F538, NEON(3)},
+    {kLights, "Headlights", 0xDBA01671},
+    {kLights, "Headlight Tint", 0x1EAD7C99},
+    {kLights, "Tail Light Tint", 0x95786AEB},
+    {kLights, "Window Tint", 0x8FA5BFC6, From::Presets, LIST(kTint)},
+    {kLights, "Sun Strip", 0x6AE72F96},
+    {kBody, "Front Bumper", 0xE7A4B1F5},
+    {kBody, "Rear Bumper", 0x8D48FD33},
+    {kBody, "Side Skirts", 0xA0E3AB7F},
+    {kBody, "Hood", 0x659DA09B},
+    {kBody, "Trunk", 0xB55E9119},
+    {kBody, "Spoiler", 0x8CB81681},
+    {kBody, "Fenders", 0xEF9F3DC2},
+    {kBody, "Doors", 0x87C4912B},
+    {kBody, "Roof", 0xBC96A7E5},
+    {kBody, "Aero", 0xF6A0EA1C},
+    {kBody, "Exhaust", 0x80116E55},
+    {kBody, "Exhaust Flames", 0x2A1B3FE0, From::Parts, LIST(kFlames)},
+    {kBody, "Bull Bars", 0x7057084C},
+    {kBody, "Snorkel", 0x661831AD},
+    {kBody, "Towing", 0x8D608FF1},
+    {kBody, "Truck Bed", 0x1C9DD6FE},
+    {kBody, "Aerials", 0xEE6777A4},
+    {kBody, "Badges", 0x3F7F3587},
+    {kBody, "Plaques", 0xA49E0F7D},
+    {kBody, "Curb Feelers", 0x6A3DB192},
+    {kBody, "Bodywork", 0x63E56DDF},
+    {kBody, "Chassis", 0xA657751C},
+    {kBody, "Styling", 0x11AF89BA},
+    {kBody, "Trim", 0xD2D6ADDC},
+    {kWheels, "Rim Color", 0x8AC08784, COLORS(kRimColors1, kRimColors2, kRimColors3)},
+    {kWheels, "Rim Finish", 0x69916BD7, From::Presets, LIST(kRimFinishes)},
+    {kWheels, "Rim Colorway", 0xE3BFB1AC, From::Presets, LIST(kRimColorways)},
+    {kWheels, "Rim Size", 0x39D5E253},
+    {kWheels, "Tires", 0x90C4FF07},
+    {kWheels, "Tire Lettering", 0x1E262ED5},
+    {kWheels, "Wheel Size", 0x70CC453C},
+    {kWheels, "Wheel Width", 0xAFF34718},
+    {kWheels, "Wheel Spacing", 0x8B99C9BC},
+    {kWheels, "Track Width", 0x2709D15C},
+    {kWheels, "Camber", 0x22102152},
+    {kWheels, "Height Front", 0x5DABD1FE},
+    {kWheels, "Height Rear", 0xD2BA6A19},
+    {kWheels, "Brake Set", 0x7280F71F},
+    {kPerformance, "Engine", 0x1324C9DA},
+    {kPerformance, "Engine Tune", 0xFB1F80FF},
+    {kPerformance, "Transmission", 0x03BC4FB4},
+    {kPerformance, "Induction", 0xDA2AA669},
+    {kPerformance, "Air Intake", 0xBA5DEDEE},
+    {kPerformance, "Nitrous", 0xCF237743},
+    {kPerformance, "Brakes", 0x3A25339A},
+    {kPerformance, "Suspension", 0xE6DE018F},
+    {kPerformance, "Drivetrain", 0x473253EA},
+    {kPerformance, "Weight", 0x9C0E774C},
+    {kInside, "Interior Color", 0xA00E9BB6, COLORS(kInteriorColors1, nullptr, nullptr)},
+    {kInside, "Second Color", 0x32A87BF6, COLORS(kInteriorColors2, nullptr, nullptr)},
+    {kInside, "Third Color", 0x7EB78BC5, COLORS(kInteriorColors3, nullptr, nullptr)},
+    {kInside, "Layout", 0x3957BE3F},
+    {kInside, "Seats", 0xF977AF0D},
+    {kInside, "Steering Wheel", 0x74D5E091},
+    {kInside, "Speakers", 0x172FEB5A},
+    {kInside, "Radio", 0x6E24E5B7},
+    {kInside, "Engine Bay", 0xFB653F49},
+    {kInside, "Engine Bay Color", 0x3C382D35},
+    {kStickers, "Sticker Pack", 0xD1588A4A},
+    {kStickers, "Windscreen", 0xAE6293FD},
+    {kStickers, "Rear Window", 0x574AC2CD},
+    {kStickers, "Side Windows", 0xB341236F},
+    {kStickers, "Headlights", 0xA8729566},
+    {kStickers, "Plate Style", 0x5F2AC772},
 };
 constexpr int kCount = int(sizeof kChoices / sizeof *kChoices);
-const Choice kRimChoice = {kWheels, "Rims", 0x5FBD8E4D, LIST(kRims)};
+const Choice kRimChoice = {kWheels, "Rims", 0x5FBD8E4D, From::Presets, LIST(kRims)};
 constexpr int kRimRow = kCount;  // its place in Car::changed
+
+// One choice of a fixed list.
+struct Option {
+    std::string name;
+    Ids parts;
+    uint32_t before = 0;  // a part that has to go on first; what it brings may be replaced by `parts`
+    int color = -1;       // 0xRRGGBB, if the game told
+    int family = 0;       // of the color
+};
 
 // What one row did to the vehicle, so that its first choice can undo just that.
 struct Change { Ids added, removed; int now = -1; };
@@ -161,14 +243,14 @@ Car* carOf(const Vehicle& v) {
     c.own = ownParts(v);
     std::string counts;
     for (int i = 0; i < kCount; ++i) {
-        if (kChoices[i].list) continue;
+        if (kChoices[i].from != From::Fits) continue;
         Ids& fits = c.fits[i] = fitting(v, kChoices[i].slot);
         if (kChoices[i].slot == kLivery) {  // the game puts every livery on every vehicle: only the model's own are offered
             const Ids& own = c.own;
             counts += format(" %d liveries in all,", int(fits.size()));
             fits.erase(std::remove_if(fits.begin(), fits.end(), [&](uint32_t id) { return !has(own, id); }), fits.end());
         }
-        counts += format(" %s %d,", kChoices[i].name, int(c.fits[i].size()));
+        if (!c.fits[i].empty()) counts += format(" %s %d,", kChoices[i].name, int(c.fits[i].size()));
     }
     note(format("shop: %d parts on it; fitting:", int(c.original.size())) + counts);
     return &c;
@@ -181,13 +263,118 @@ Car* mine() {
 }
 
 const Choice& choice(int row) { return row == kRimRow ? kRimChoice : kChoices[row]; }
-int countOf(Car& c, int row) { return choice(row).list ? choice(row).count : int(c.fits[row].size()); }
-uint32_t idOf(Car& c, int row, int i) { return choice(row).list ? choice(row).list[i].id : c.fits[row][size_t(i)]; }
+
+// ---- the palettes ----------------------------------------------------------------------------------------------------------------
+const char* const kFamilies[] = {"Black & Gray", "White & Silver", "Red", "Orange & Brown", "Yellow & Gold", "Green", "Blue", "Purple", "Pink", "More"};
+constexpr int kNoColor = 9;
+
+struct Tone { int family; const char* name; float light; };
+Tone toneOf(int color) {
+    const float r = float(color >> 16 & 255) / 255, g = float(color >> 8 & 255) / 255, b = float(color & 255) / 255;
+    const float high = std::max({r, g, b}), low = std::min({r, g, b}), range = high - low;
+    const float light = 0.3f * r + 0.59f * g + 0.11f * b, full = high > 0 ? range / high : 0;
+    if (high < 0.10f || (high < 0.16f && full < 0.35f)) return {0, "Black", light};
+    if (full < 0.12f) {
+        if (high < 0.35f) return {0, "Charcoal", light};
+        if (high < 0.62f) return {0, "Gray", light};
+        return high < 0.88f ? Tone{1, "Silver", light} : Tone{1, "White", light};
+    }
+    float hue = high == r ? (g - b) / range : high == g ? 2 + (b - r) / range : 4 + (r - g) / range;
+    hue = (hue < 0 ? hue + 6 : hue) * 60;
+    const bool dark = high < 0.40f, pale = full < 0.40f;
+    if (hue < 14 || hue >= 346) return pale ? Tone{8, dark ? "Dusky Rose" : "Rose", light} : Tone{2, dark ? "Dark Red" : "Red", light};
+    if (hue < 42) return high < 0.62f ? Tone{3, dark ? "Dark Brown" : "Brown", light} : pale ? Tone{3, "Beige", light} : Tone{3, "Orange", light};
+    if (hue < 68) return dark ? Tone{4, "Olive", light} : pale ? Tone{4, "Cream", light} : high < 0.75f ? Tone{4, "Gold", light} : Tone{4, "Yellow", light};
+    if (hue < 165) return {5, dark ? "Dark Green" : pale ? "Pale Green" : "Green", light};
+    if (hue < 195) return {6, dark ? "Dark Teal" : pale ? "Pale Teal" : "Teal", light};
+    if (hue < 255) return {6, dark ? "Dark Blue" : pale ? "Pale Blue" : "Blue", light};
+    if (hue < 295) return {7, dark ? "Dark Purple" : pale ? "Lavender" : "Purple", light};
+    return {8, dark ? "Dark Pink" : pale ? "Pale Pink" : "Pink", light};
+}
+
+// The color the game gives a part (found by letilav0/VISE); -1 for none.
+int colorOf(uint32_t part) {
+    uint64_t r = 0, g = 0, b = 0;  // whole cells: the game writes an int into each
+    const BOOL told = vh::invoke<BOOL>(0xCC9674C536710C5Cull, part, reinterpret_cast<uint64_t>(&r), reinterpret_cast<uint64_t>(&g),
+                                       reinterpret_cast<uint64_t>(&b));
+    return told ? int((r & 255) << 16 | (g & 255) << 8 | (b & 255)) : -1;
+}
+
+std::vector<Option> paletteOf(const Choice& c) {
+    std::vector<Option> out;
+    std::vector<float> light;
+    int told = 0;
+    for (int i = 0; i < c.count; ++i) {
+        Option o;
+        for (const uint32_t* layer : c.layers) if (layer) o.parts.push_back(layer[i]);
+        o.color = colorOf(o.parts[0]);
+        told += o.color >= 0;
+        const Tone tone = o.color >= 0 ? toneOf(o.color) : Tone{kNoColor, "Color", float(i)};
+        o.name = tone.name;
+        o.family = tone.family;
+        light.push_back(tone.light);
+        out.push_back(o);
+    }
+    std::vector<size_t> order(out.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return out[a].family != out[b].family ? out[a].family < out[b].family : light[a] < light[b];
+    });
+    std::vector<Option> sorted;
+    std::map<std::string, int> used;
+    for (const size_t i : order) {
+        Option o = out[i];
+        if (const int n = ++used[o.name]; n > 1) o.name += format(" %d", n);  // the darkest of a name first
+        sorted.push_back(o);
+    }
+    note(format("shop: %s: the game told the color of %d of %d", c.name, told, c.count));
+    return sorted;
+}
+
+int toneColor(const std::string& name) {  // the swatch of a neon
+    static const std::pair<const char*, int> kGlow[] = {{"White", 0xF4F8FF}, {"Blue", 0x1F4BFF}, {"Cyan", 0x19F0FF}, {"Mint", 0x7CFFC4},
+        {"Green", 0x22E23C}, {"Yellow", 0xFFE81A}, {"Gold", 0xE0A21C}, {"Orange", 0xFF7A12}, {"Red", 0xF01818}, {"Hot Pink", 0xFF2AA0}, {"Purple", 0x8A2BFF}};
+    for (const auto& g : kGlow) if (name == g.first) return g.second;
+    return -1;
+}
+
+// A fixed list's choices, made when they are first asked for.
+const std::vector<Option>& optionsOf(int row) {
+    static std::map<int, std::vector<Option>> s_all;
+    const auto it = s_all.find(row);
+    if (it != s_all.end()) return it->second;
+    const Choice& c = choice(row);
+    std::vector<Option> out;
+    if (c.from == From::Colors) out = paletteOf(c);
+    else if (c.from == From::Neon) {
+        for (const Neon& n : kNeons) {
+            Option o;
+            o.name = n.name;
+            if (c.side) o.parts = {c.side == 1 ? n.front : c.side == 2 ? n.back : n.sides};
+            else o.parts = {n.front, n.back, n.sides}, o.before = n.kit;
+            o.color = toneColor(n.name);
+            out.push_back(o);
+        }
+    } else {
+        for (int i = 0; i < c.count; ++i) {
+            Option o;
+            o.name = c.list[i].name;
+            o.parts = {c.list[i].id};
+            out.push_back(o);
+        }
+    }
+    return s_all[row] = out;
+}
+
+bool fixed(int row) { return choice(row).from != From::Fits; }
+int countOf(Car& c, int row) { return fixed(row) ? choice(row).count : int(c.fits[row].size()); }
+Ids idsOf(Car& c, int row, int i) { return fixed(row) ? optionsOf(row)[size_t(i)].parts : Ids{c.fits[row][size_t(i)]}; }
+int colorAt(Car& c, int row, int i) { return i >= 0 && i < countOf(c, row) && fixed(row) ? optionsOf(row)[size_t(i)].color : -1; }
 
 std::string nameOf(Car& c, int row, int i) {
     if (i < 0 || i >= countOf(c, row)) return "Stock";
-    if (choice(row).list) return choice(row).list[i].name;
-    const uint32_t id = idOf(c, row, i);
+    if (fixed(row)) return optionsOf(row)[size_t(i)].name;
+    const uint32_t id = c.fits[row][size_t(i)];
     for (const Part& p : kNamed) if (p.id == id) return p.name;
     const auto it = book().names.find(id);
     return it != book().names.end() ? it->second : format("%d", i + 1);
@@ -198,17 +385,23 @@ const Ids& onNow(Car& c) {
     return c.live;
 }
 
-// A part from this row's list that is on the vehicle, and isn't one its model came with: an upgrade fitted here or anywhere else,
-// such as the game's own shop.
-bool fitted(Car& c, uint32_t id) { return has(onNow(c), id) && !(has(c.own, id) && has(c.original, id)); }
+// Parts from this row's list that are on the vehicle, and aren't what its model came with: fitted here or anywhere else, such as in
+// the game's own shop.
+bool fitted(Car& c, const Ids& ids) {
+    const Ids& on = onNow(c);
+    return std::all_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(on, id) && !(has(c.own, id) && has(c.original, id)); });
+}
 
-// The choice on the vehicle now; -1 is what it came with. The colors' and the rest of a fixed list's parts stand for others, so for
-// those it's the choice picked here.
+// The choice on the vehicle now; -1 is what it came with. A preset stands for other parts and isn't on the vehicle itself, so there
+// it's the choice picked here.
 int current(Car& c, int row) {
+    const From from = choice(row).from;
     const auto it = c.changed.find(row);
-    if (choice(row).list && it != c.changed.end() && it->second.now >= 0) return it->second.now;
-    for (int i = countOf(c, row) - 1; i >= 0; --i) if (fitted(c, idOf(c, row, i))) return i;
-    return -1;
+    const int picked = it == c.changed.end() ? -1 : it->second.now;
+    if (from == From::Presets && picked >= 0) return picked;
+    for (int i = countOf(c, row) - 1; i >= 0; --i)
+        if (from == From::Fits ? fitted(c, {c.fits[row][size_t(i)]}) : fitted(c, optionsOf(row)[size_t(i)].parts)) return i;
+    return from == From::Fits ? picked : -1;
 }
 
 void put(const Vehicle& v, const Ids& off, const Ids& on) {
@@ -227,20 +420,26 @@ void fit(Car& c, int row, int i) {
         // A performance upgrade fitted elsewhere comes off too: stock there is the vehicle without one.
         int other = 0;
         if (choice(row).section == kPerformance)
-            for (int k = 0; k < countOf(c, row); ++k) if (fitted(c, idOf(c, row, k))) hook::removePart(c.v, idOf(c, row, k)), ++other;
+            for (int k = 0; k < countOf(c, row); ++k) 
+                if (const Ids ids = idsOf(c, row, k); fitted(c, ids)) hook::removePart(c.v, ids[0]), ++other;
         note(format("shop: %s back to stock, %d off, %d on, %d fitted elsewhere off", choice(row).name, int(ch.added.size()),
                     int(ch.removed.size()), other));
         ch = Change{};
         c.liveAt = -1;
         return;
     }
-    const uint32_t id = idOf(c, row, i);
-    const bool taken = hook::addPart(c.v, id);
+    const Ids ids = idsOf(c, row, i);
+    if (const uint32_t first = fixed(row) ? optionsOf(row)[size_t(i)].before : 0) hook::addPart(c.v, first);
+    bool taken = true;
+    for (uint32_t id : ids) taken = hook::addPart(c.v, id) && taken;
     const Ids after = hook::parts(c.v), came = without(after, before), went = without(before, after);
-    note(format("shop: %s %s (%08X): %s, %d came, %d went", choice(row).name, nameOf(c, row, i).c_str(), id, taken ? "taken" : "refused",
+    note(format("shop: %s %s (%08X): %s, %d came, %d went", choice(row).name, nameOf(c, row, i).c_str(), ids[0], taken ? "taken" : "refused",
                 int(came.size()), int(went.size())));
-    const bool nothing = !choice(row).list && came.empty() && !has(before, id);  // a fixed list's parts stand for others
-    if (!taken || nothing) return say(std::string(choice(row).name) + ": that one doesn't go on this vehicle");
+    const bool nothing = choice(row).from != From::Presets && came.empty() && std::none_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(before, id); });
+    if (!taken || nothing) {
+        put(c.v, came, went);
+        return say(std::string(choice(row).name) + ": that one doesn't go on this vehicle");
+    }
     for (uint32_t p : went) has(ch.added, p) ? drop(ch.added, p) : ch.removed.push_back(p);
     for (uint32_t p : came) has(ch.removed, p) ? drop(ch.removed, p) : ch.added.push_back(p);
     ch.now = i;
@@ -289,8 +488,53 @@ bool onFoot(menu::Page& p) {
     return true;
 }
 
-menu::Page g_lists[kCount], g_sections[kSections], g_rims;
+menu::Page g_lists[kCount], g_sections[kSections], g_rims, g_family;
+int g_familyRow = 0, g_familyShown = 0;  // the palette and the part of it that g_family lists
 menu::Finder g_findRims;
+
+void pickRow(menu::Page& p, Car& c, int row, int i) {
+    menu::Row& r = p.button(nameOf(c, row, i), "", [row, i] { withCar(row, [i](Car& k, int which) { fit(k, which, i); }); });
+    r.value = [row, i] {
+        Car* k = mine();
+        return std::string(k && current(*k, row) == i ? "On" : "");
+    };
+    if (const int color = colorAt(c, row, i); color >= 0) r.swatch = [color] { return color; };
+}
+
+// A palette is too long for one list: its colors are behind their families.
+void fillPalette(menu::Page& p, Car& c, int row) {
+    g_family.fill = [](menu::Page& q) {
+        if (onFoot(q)) return;
+        q.title = kFamilies[g_familyShown];
+        const auto& all = optionsOf(g_familyRow);
+        for (int i = 0; i < int(all.size()); ++i) if (all[size_t(i)].family == g_familyShown) pickRow(q, *mine(), g_familyRow, i);
+    };
+    pickRow(p, c, row, -1);
+    const auto& all = optionsOf(row);
+    for (int f = 0; f <= kNoColor; ++f) {
+        std::vector<int> colors;
+        for (const Option& o : all) if (o.family == f) colors.push_back(o.color);
+        if (colors.empty()) continue;
+        menu::Row& r = p.open(kFamilies[f], &g_family, "");
+        r.pick = [row, f] {
+            g_familyRow = row;
+            g_familyShown = f;
+            g_family.title = kFamilies[f];
+            g_family.cursor = 0;
+        };
+        r.value = [n = int(colors.size())] { return format("%d", n); };
+        r.swatch = [color = colors[colors.size() * 2 / 3]] { return color; };
+    }
+}
+
+const char* helpOf(int row) {
+    switch (choice(row).from) {
+        case From::Colors: return "Left and Right go through all of them. Enter shows them by color.";
+        case From::Neon: return choice(row).side ? "The light of this side only. Pick a Neon color first: that brings the tubes."
+                                                 : "Neon lights under the vehicle, on every side. Best seen at night.";
+        default: return "Left and Right change it at once. Enter shows them all.";
+    }
+}
 
 void rowFor(menu::Page& p, Car& c, int row) {
     const int count = countOf(c, row);
@@ -299,14 +543,14 @@ void rowFor(menu::Page& p, Car& c, int row) {
     g_lists[row].fill = [row](menu::Page& q) {
         if (onFoot(q)) return;
         Car& car = *mine();
-        for (int i = -1; i < countOf(car, row); ++i) {
-            q.button(nameOf(car, row, i), "", [row, i] { withCar(row, [i](Car& k, int r) { fit(k, r, i); }); }).value = [row, i] {
-                Car* k = mine();
-                return std::string(k && current(*k, row) == i ? "On" : "");
-            };
-        }
+        if (choice(row).from == From::Colors) return fillPalette(q, car, row);
+        for (int i = -1; i < countOf(car, row); ++i) pickRow(q, car, row, i);
     };
-    menu::Row& r = p.open(choice(row).name, &g_lists[row], "Left and Right change it at once. Enter shows them all.");
+    menu::Row& r = p.open(choice(row).name, &g_lists[row], helpOf(row));
+    if (row == 0 || choice(row).slot == kNeonKit) {  // new: all the colors, and the neon
+        r.fresh = row == 0 ? "palette" : "neon";
+        g_lists[row].news = {r.fresh};
+    }
     r.turn = [row](int by) {
         withCar(row, [by](Car& k, int me) {
             const int n = countOf(k, me) + 1;  // stock comes first
@@ -317,6 +561,11 @@ void rowFor(menu::Page& p, Car& c, int row) {
         Car* k = mine();
         return k ? nameOf(*k, row, current(*k, row)) : std::string("-");
     };
+    if (choice(row).from == From::Colors || choice(row).from == From::Neon)
+        r.swatch = [row] {
+            Car* k = mine();
+            return k ? colorAt(*k, row, current(*k, row)) : -1;
+        };
 }
 
 void fillRims(menu::Page& p) {
@@ -402,6 +651,9 @@ int wear(const Vehicle& v, const std::vector<uint32_t>& parts) {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Mod Shop";
+    s_page.news = {"palette", "neon"};
+    g_sections[kPaintWork].news = {"palette"};
+    g_sections[kLights].news = {"neon"};
     s_page.fill = [](menu::Page& p) {
         if (onFoot(p)) return;
         for (int s = 0; s < kSections; ++s) {

@@ -290,6 +290,13 @@ void draw() {
             right -= 0.0115f;
             if (std::any_of(row.target->news.begin(), row.target->news.end(), isFresh)) dot(right, y);
         }
+        if (const int color = row.swatch ? row.swatch() : -1; color >= 0) {
+            constexpr float w = 0.0130f, h = 0.0200f;
+            right -= w;
+            drawRect(right, y + (kRowH - h) / 2, w, h, 0xFFFFFF60);  // an edge, or black wouldn't show
+            drawRect(right + 0.0007f, y + (kRowH - h) / 2 + 0.0012f, w - 0.0014f, h - 0.0024f, uint32_t(color) << 8 | 0xFF);
+            right -= 0.005f;
+        }
         if (row.value) {
             const std::string v = row.value();
             drawText((here && row.turn && !row.star ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);

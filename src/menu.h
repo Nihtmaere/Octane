@@ -15,6 +15,7 @@ struct Row {
     std::function<void()> pick;              // Enter / A
     std::function<void(int)> turn;           // Left (-1) and Right (+1)
     std::function<std::string()> value;      // the text on the right
+    std::function<int()> swatch;             // a color to show beside it, 0xRRGGBB; -1 for none
     Page* target = nullptr;                  // the page it opens
     bool* toggle = nullptr;
     std::function<bool()> star;              // a favorite? Left and Right change that
