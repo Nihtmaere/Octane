@@ -72,6 +72,12 @@ menu::Page* page();
 void tick(double now);
 }  // namespace unlocks
 
+namespace world {
+void start();
+menu::Page* page();
+void tick(double now);
+}  // namespace world
+
 namespace story {
 void start();
 menu::Page* page();

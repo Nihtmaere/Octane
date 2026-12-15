@@ -16,7 +16,9 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and how many weapons of a kind a character can carry and what takes one away (with letilav0/VISE and KillianG/gta6-cheat-menu),
   and where the game lists the parts that fit a vehicle (found by menyoo-dx12, MIT, and Gamen0ut), the names of the part slots and the trackers.
   and the style of a marker on the map (`blip_style_waypoint`),
-  and where the game keeps the functions that pay into the BuckMe account (found by realKarasu, KillianG and letilav0/VISE).
+  and where the game keeps the functions that pay into the BuckMe account (found by realKarasu, KillianG and letilav0/VISE),
+  and what SET_WEATHER_TYPE's arguments do, how the weather goes back to the game's own, the names of the weather types, and that
+  a negative wind speed hands the wind back to the weather (its weather notes, from game build 1.0.2.1).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
 - **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
 - **Gamen0ut** and **woxa99**, in their pull requests to Kerosene: that Focus is the special ability in place 0, and which native charges it.

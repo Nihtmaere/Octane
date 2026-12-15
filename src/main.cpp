@@ -16,6 +16,7 @@ void fillHome(menu::Page& p) {
     if (hook::canChangeParts()) p.open("Mod Shop", shop::page(), "Paint, body, wheels and upgrades for the vehicle you're in.");
     p.open("Street Races", race::page(), "Record a route by driving it, then race the clock.");
     p.open("Teleport", teleport::page(), "To your waypoint, and back.");
+    p.open("World", world::page(), "The time, the weather, the wind, and how busy the streets are.");
     p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
 }
 
@@ -55,6 +56,7 @@ void script() {
     race::start();
     story::start();
     unlocks::start();
+    world::start();
     config::load();
     bool greeted = false;
     for (;;) {
@@ -73,6 +75,7 @@ void script() {
             race::tick(now);
             story::tick(now);
             unlocks::tick(now);
+            world::tick(now);
             guard::tick(now);
         }
         hud::wipe(now);

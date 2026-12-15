@@ -158,13 +158,18 @@ bool g_boosting = false;
 uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
 int g_spare = 0, g_mostSpare = 200, g_spareSets = 0, g_offBike = 0;
 bool g_noReload = false;
+uint32_t g_weatherSet = 0;       // the last SET_WEATHER_TYPE: its type, now, persist and flags
+int g_weatherNow = -1, g_weatherPersist = -1, g_weatherFlags = -1, g_persistCleared = 0;
+bool g_weatherHeld = false, g_clockPaused = false;
+int g_hour = 14, g_minute = 5;
+float g_scale = 1, g_windSet = -5, g_carShare = 1, g_pedShare = 1;
 
 bool g_places = true;            // the game says which weapon is where
 uint32_t g_holster = 0;          // what is in a handgun's place
 uint32_t g_phantom = 0;          // a weapon of your own that is carried in no place, and that the game keeps
 int g_handed = 0;                // how often a weapon was given
 
-void world() {
+void stubs() {
     auto& n = g_natives;
     n[0xCD94608B80152C74ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[2]) == 0x99 ? 0xA99 : 0; };
     n[0x85DF36CC23E9EDD3ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int*>(a[2]) = 200; r[0] = 1; };
@@ -177,6 +182,18 @@ void world() {
     n[0x158C3F087DC97878ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myHealth); };
     n[0x92E8F3C3EA28A89Full] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myMost); };
     n[0x742054EA53D89812ull] = [](const Cells& a, uint64_t*) { g_myHealth = int(a[2]); };
+    n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]); };
+    n[0xECE1B51627A201A3ull] = [](const Cells&, uint64_t*) { ++g_persistCleared; };
+    n[0x09D5557CAEFDE2C9ull] = [](const Cells&, uint64_t* r) { r[0] = 0x5ABC; };
+    n[0x247EEB5028B53208ull] = [](const Cells& a, uint64_t*) { g_weatherHeld = a[0] != 0; };
+    n[0x23FB56602FF3D27Dull] = [](const Cells& a, uint64_t*) { g_windSet = arg<float>(a, 0); };
+    n[0x3D4E6E6637D30DF7ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_hour); };
+    n[0x47DC2440B1E9DDCEull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_minute); };
+    n[0x04D21127C5AD3A60ull] = [](const Cells& a, uint64_t*) { g_hour = int(a[0]); g_minute = int(a[1]); };
+    n[0x6D40C881B2E5A6F3ull] = [](const Cells& a, uint64_t*) { g_clockPaused = a[0] != 0; };
+    n[0xAF7AB7A9697D509Full] = [](const Cells& a, uint64_t*) { g_scale = arg<float>(a, 0); };
+    n[0x03D84ECC9F9C8B14ull] = [](const Cells& a, uint64_t*) { g_carShare = arg<float>(a, 0); };
+    n[0x20E10293D13ADD21ull] = [](const Cells& a, uint64_t*) { g_pedShare = arg<float>(a, 0); };
     n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
     n[0xCAC43A3DF62352DDull] = [](const Cells&, uint64_t* r) { r[0] = g_bottle > 0; };
     n[0x6A3A984C13B3B0E7ull] = [](const Cells&, uint64_t* r) { r[0] = g_boosting; };
@@ -637,7 +654,7 @@ int main(int argc, char** argv) {
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
     g_score[jason] = -26;
     g_condition[jason] = 1;
-    world();
+    stubs();
     gameImage();
     pad::lookForPads = false;
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
@@ -653,7 +670,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 3, "Home: dots where something new is, Player, Weapons and Vehicle");
+    check(dots() == 4, "Home: dots where something new is, Player, Weapons, Vehicle and World");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -734,7 +751,54 @@ int main(int argc, char** argv) {
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 2, "Home: Weapons and Vehicle still have something new");
+    check(dots() == 3, "Home: Weapons, Vehicle and World still have something new");
+
+    pick("World");
+    check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
+    check(g_weatherSet == 0 && g_windSet == -5 && g_scale == 1, "and changes nothing by itself");
+    if (pictures) picture("world");
+    tap(VK_RIGHT); frames(2);
+    check(g_hour == 15 && g_minute == 5, "Right moves the clock an hour");
+    tap(VK_LEFT); tap(VK_LEFT); frames(2);
+    check(g_hour == 13, "and Left back");
+    pick("Noon"); frames(2);
+    check(g_hour == 12 && g_minute == 0 && said("Noon: 12:00"), "Noon");
+    pick("Freeze Time"); frames(2);
+    check(g_clockPaused, "Freeze Time stops the clock");
+    g_clockPaused = false; frames(40);
+    check(g_clockPaused, "and stops it again when the game starts it");
+    tap(VK_RETURN); frames(2);
+    check(!g_clockPaused, "switched off, the clock runs");
+    on("Game Speed"); tap(VK_LEFT); tap(VK_LEFT); frames(2);
+    check(std::fabs(g_scale - 0.8f) < 0.001f, "Game Speed: 80%");
+    tap(VK_RIGHT); tap(VK_RIGHT); frames(2);
+    check(g_scale == 1, "and back to normal");
+    on("Weather"); tap(VK_RIGHT); frames(2);
+    check(g_weatherSet == joaat("am_highpressure") && g_weatherNow == 1 && g_weatherPersist == 1 && g_weatherFlags == 2,
+          "a weather is set at once and kept, the game's persistent way");
+    tap(VK_RIGHT); frames(2);
+    check(g_weatherSet == joaat("am_clear") && g_persistCleared == 0, "Right: the next one");
+    frames(90);
+    check(settings().find("world.weather=am_clear") != std::string::npos, "settings.ini keeps the weather by its name");
+    tap(VK_LEFT); tap(VK_LEFT); frames(2);
+    check(g_persistCleared == 1 && g_weatherSet == 0x5ABC && g_weatherPersist == 0, "The Game's Own: its weather from before, and its cycle again");
+    pick("Keep This Weather"); frames(2);
+    check(g_weatherHeld, "Keep This Weather");
+    tap(VK_RETURN); frames(2);
+    check(!g_weatherHeld, "and off");
+    on("Wind"); tap(VK_RIGHT); frames(2);
+    check(g_windSet == 0, "Wind: still");
+    tap(VK_LEFT); frames(2);
+    check(g_windSet < 0, "and back to the weather's");
+    on("Traffic"); tap(VK_LEFT); frames(2);
+    check(g_carShare == 0, "Traffic: empty streets");
+    on("People"); tap(VK_RIGHT); frames(2);
+    check(std::fabs(g_pedShare - 0.3f) < 0.001f, "People: quiet");
+    tap(VK_LEFT); on("Traffic"); tap(VK_RIGHT); frames(2);
+    g_carShare = g_pedShare = 1; frames(5);
+    check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
+    tap(VK_BACK);
+    check(dots() == 2, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
