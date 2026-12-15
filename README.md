@@ -11,7 +11,7 @@ scratch and still in development.
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes. Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
-- **Teleport:** to your waypoint, and back
+- **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship

@@ -57,14 +57,19 @@ void undo() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Teleport";
+    s_page.news = {"places"};
     s_page.fill = [](menu::Page& p) {
         p.button("To Waypoint", "Takes you, and the vehicle you're in, to the waypoint on your map.", toWaypoint);
         p.button("Back", "Takes you to where you were before the last teleport.", undo);
+        p.open("Saved Places", places::saved(), "Save where you are, name it, and come back to it.").fresh = "places";
+        p.open("Places", places::page(), "Shops, landmarks, beaches and more, by area or by name.");
     };
     return &s_page;
 }
 
 bool busy() { return g_going; }
+
+bool toGround(const Vector3& at) { return go(at); }
 
 bool toSpot(const Vector3& at, float heading, bool remember) {
     if (!go(at)) return false;

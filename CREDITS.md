@@ -22,6 +22,8 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
 - **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
 - **Gamen0ut** and **woxa99**, in their pull requests to Kerosene: that Focus is the special ability in place 0, and which native charges it.
+- **GTA VI Landmarks Data** by gtadb.org and its contributors (CC BY 4.0, https://map.gtadb.org): the names and positions in
+  `data/Octane/places.txt`, for Teleport > Places. Changed: only places with a position, without closed and unbuilt ones, the area split in two.
 - **Wine's** `gameinput.idl`: the order of the functions in Microsoft's GameInput interface.
 
 Octane 1.x was based on Kerosene by ACDevkit. This version contains none of its code.

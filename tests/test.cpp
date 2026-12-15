@@ -104,6 +104,10 @@ bool pictured(const char* icon, bool bright = true) {  // a button in the footer
     for (const std::string& s : g_strokes) if (s[0] == 'I' && s.find(format("\\%s.png\t%s", icon, bright ? "1.0" : "0.3")) != std::string::npos) return true;
     return false;
 }
+bool savedFileHas(const char* text) {
+    std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\saved_places.txt"), std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(f), {}).find(text) != std::string::npos;
+}
 bool said(const char* text) {
     for (const std::string& s : g_said) if (s == text) return true;
     return false;
@@ -635,6 +639,14 @@ int main(int argc, char** argv) {
     const bool pictures = argc > 1;
     DeleteFileW((hook::folder() + L"Octane\\settings.ini").c_str());
     CreateDirectoryW((hook::folder() + L"Octane").c_str(), nullptr);
+    {
+        std::ofstream places(std::filesystem::path(hook::folder() + L"Octane\\places.txt"));
+        places << "# test\n510|20|Rideout Customs|Vice City|Crosstown\n300|40|Lowballers Customs|Vice City|Balsero\n"
+                  "-90|5|Ambrosia Hill|Kelly County|\n10|10|A Place With A Name Far Too Long To Fit In The Menu|Kelly County|\n";
+        for (int i = 0; i < 61; ++i) places << format("%d|0|Spot %02d|Vice City|Part %d\n", 2000 + i, i, i % 3);
+        places << "1|1|Loose Bench|Vice City|\n";
+    }
+    DeleteFileW((hook::folder() + L"Octane\\saved_places.txt").c_str());
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
     const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
     std::filesystem::remove(races);
@@ -670,7 +682,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 4, "Home: dots where something new is, Player, Weapons, Vehicle and World");
+    check(dots() == 5, "Home: dots where something new is, Player, Weapons, Vehicle, Teleport and World");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -751,7 +763,7 @@ int main(int argc, char** argv) {
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 3, "Home: Weapons, Vehicle and World still have something new");
+    check(dots() == 4, "Home: Weapons, Vehicle, Teleport and World still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -798,7 +810,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 2, "Home: the dot on World went once you were in it");
+    check(dots() == 3, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1059,7 +1071,52 @@ int main(int argc, char** argv) {
     check(g_pos.x == 500 && g_pos.z > 13 && g_pos.z < 14 && !g_frozen, "then put on the ground");
     tap(VK_DOWN); tap(VK_RETURN); frames(3);
     check(g_pos.x == 1 && g_pos.y == 2, "Back returns");
+    pick("Places");
+    check(drawn("Search") && drawn("Vice City") && drawn("Kelly County"), "Places: a search, and the areas");
+    if (pictures) picture("places");
+    pick("Vice City");
+    check(drawn("Crosstown") && drawn("Part 0") && drawn("Loose Bench"), "a big area shows its parts first, and its loose places after them");
+    pick("Crosstown");
+    check(drawn("Rideout Customs"), "a part lists its places");
+    tap(VK_RETURN); frames(3);
+    check(g_pos.x == 510 && g_pos.y == 20 && g_pos.z > 13 && g_pos.z < 14, "a place takes you to the ground there");
+    tap(VK_BACK); tap(VK_BACK);
+    pick("Kelly County");
+    check(drawn("Ambrosia Hill") && !drawn("Crosstown"), "a small area lists its places at once");
+    bool cut = false;
+    for (const std::string& s : g_drawn) cut = cut || (s.find("A Place With A Name") == 0 && s.find("...") != std::string::npos);
+    check(cut, "a name too long for the box is cut short");
     tap(VK_BACK);
+    pick("Search");
+    for (const char c : std::string("LOWB")) tap(DWORD(c));
+    check(drawn("Lowballers Customs") && !drawn("Rideout Customs") && drawn("1 found"), "Search finds a place by name");
+    tap(VK_RETURN); frames(3);
+    check(g_pos.x == 300 && g_pos.y == 40, "Enter takes you to the best match");
+    for (int i = 0; i < 6; ++i) tap(VK_BACK);
+    g_pos = game::vec(505, 25, 13.5f);
+    pick("Saved Places"); tap(VK_RETURN);
+    check(said("Saved as Near Rideout Customs") && drawn("Near Rideout Customs"), "Save This Spot names it after the nearest place");
+    tap(VK_RETURN);
+    check(said("Saved as Near Rideout Customs 2"), "a second one there gets a number");
+    std::ifstream savedNow(std::filesystem::path(hook::folder() + L"Octane\\saved_places.txt"));
+    const std::string savedText((std::istreambuf_iterator<char>(savedNow)), {});
+    check(savedText.find("505.00|25.00|13.50|") != std::string::npos && savedText.find("|Near Rideout Customs 2\n") != std::string::npos,
+          "saved_places.txt keeps the spot, the way you face and the name");
+    if (pictures) picture("saved_places");
+    pick("Near Rideout Customs 2");
+    pick("Rename");
+    for (size_t i = 0; i < std::strlen("Near Rideout Customs 2"); ++i) tap(VK_BACK);
+    for (const char c : std::string("HOME")) tap(DWORD(c));
+    tap(VK_RETURN);
+    check(drawn("Go There") && said("Saved as Near Rideout Customs 2") && savedFileHas("|Home\n"), "Rename: typed in capitals, kept as Home");
+    g_pos = game::vec(1, 2, 3);
+    pick("Go There"); frames(3);
+    check(g_pos.x == 505 && g_pos.y == 25 && g_pos.z == 13.5f, "Go There puts you on the spot");
+    pick("Delete");
+    check(said("Press again to delete it"), "Delete asks first");
+    tap(VK_RETURN);
+    check(said("Deleted Home") && !drawn("Home") && drawn("Near Rideout Customs"), "then deletes it");
+    tap(VK_BACK); tap(VK_BACK);
 
     pick("Player"); pick("Jason & Lucia");
     tap(VK_RETURN); frames(70);

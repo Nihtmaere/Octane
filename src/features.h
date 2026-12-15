@@ -56,8 +56,14 @@ namespace teleport {
 menu::Page* page();
 bool busy();
 bool toSpot(const Vector3& at, float heading, bool remember);  // exactly there, facing that way. `remember`: Back undoes it
+bool toGround(const Vector3& at);  // onto the ground at x, y, as to a waypoint
 void tick(double now);
 }  // namespace teleport
+
+namespace places {
+menu::Page* page();   // the named places of the map
+menu::Page* saved();  // the spots you saved
+}  // namespace places
 
 namespace race {
 void start();

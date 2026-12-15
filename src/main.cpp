@@ -15,7 +15,7 @@ void fillHome(menu::Page& p) {
     p.open("Spawn Vehicle", spawner::page(), "Over 300 vehicles, by name or by kind.");
     if (hook::canChangeParts()) p.open("Mod Shop", shop::page(), "Paint, body, wheels and upgrades for the vehicle you're in.");
     p.open("Street Races", race::page(), "Record a route by driving it, then race the clock.");
-    p.open("Teleport", teleport::page(), "To your waypoint, and back.");
+    p.open("Teleport", teleport::page(), "To your waypoint, saved places, and named places on the map.");
     p.open("World", world::page(), "The time, the weather, the wind, and how busy the streets are.");
     p.open("Settings", &g_settings, "Where the menu is and the key that opens it.");
 }
