@@ -19,14 +19,13 @@ bool g_read = false;
 int g_shown = -1;         // the one its page shows
 menu::Naming g_naming;
 
-std::filesystem::path file() { return std::filesystem::path(hook::home() + L"garage.txt"); }
 bool valid(int i) { return i >= 0 && size_t(i) < g_saved.size(); }
 uint64_t modelOf(const Vehicle& v) { return vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v); }  // the whole key: the SDK's list cuts it to 32 bits
 
 void read() {
     if (g_read) return;
     g_read = true;
-    std::ifstream in(file(), std::ios::binary);
+    std::ifstream in(std::filesystem::path(hook::home() + L"garage.txt"), std::ios::binary);
     for (std::string line; std::getline(in, line) && g_saved.size() < kMost;) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line[0] == '#') continue;
@@ -42,21 +41,14 @@ void read() {
     note(format("garage: %d vehicles", int(g_saved.size())));
 }
 
-// Into a file beside it first, so that a crash while writing doesn't cost you the garage.
 bool write() {
-    std::filesystem::path fresh = file();
-    fresh += L".new";
-    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-    out << "# Octane's garage, in the order the vehicles were saved: name|model|parts\n";
+    std::string out = "# Octane's garage, in the order the vehicles were saved: name|model|parts\n";
     for (const Saved& s : g_saved) {
-        out << s.name << format("|%016llX|", static_cast<unsigned long long>(s.model));
-        for (size_t i = 0; i < s.parts.size(); ++i) out << format(i ? ",%08X" : "%08X", s.parts[i]);
-        out << "\n";
+        out += s.name + format("|%016llX|", static_cast<unsigned long long>(s.model));
+        for (size_t i = 0; i < s.parts.size(); ++i) out += format(i ? ",%08X" : "%08X", s.parts[i]);
+        out += "\n";
     }
-    out.close();
-    std::error_code wrong;
-    if (out) std::filesystem::rename(fresh, file(), wrong);
-    if (out && !wrong) return true;
+    if (keep(hook::home() + L"garage.txt", out)) return true;
     say("Couldn't save garage.txt");
     return false;
 }
@@ -112,34 +104,19 @@ void spawn() {
     });
 }
 
-// A second press within three seconds. Each question is its own.
-bool sure(int question, const char* ask) {
-    static int s_asked = 0;
-    static double s_until = 0;
-    const double now = seconds();
-    if (s_asked == question && now <= s_until) {
-        s_asked = 0;
-        return true;
-    }
-    s_asked = question;
-    s_until = now + 3;
-    say(ask);
-    return false;
-}
-
 void update() {
     if (!valid(g_shown)) return;
     const Saved now = current();
     if (now.parts.empty()) return;
     Saved& s = g_saved[size_t(g_shown)];
     if (now.model != s.model) return say("That's another model: save it as a new one");
-    if (!sure(1, "Press again to replace what was saved")) return;
+    if (!sure("Press again to replace what was saved")) return;
     s.parts = now.parts;
     if (write()) say("Updated " + s.name);
 }
 
 void remove() {
-    if (!valid(g_shown) || !sure(2, "Press again to delete it")) return;
+    if (!valid(g_shown) || !sure("Press again to delete it")) return;
     const std::string name = g_saved[size_t(g_shown)].name;
     g_saved.erase(g_saved.begin() + g_shown);
     g_shown = -1;

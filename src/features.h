@@ -62,6 +62,11 @@ namespace garage {
 menu::Page* page();  // the vehicles you saved
 }  // namespace garage
 
+namespace wardrobe {
+bool ready();        // this game build's clothes are known
+menu::Page* page();
+}  // namespace wardrobe
+
 namespace teleport {
 menu::Page* page();
 bool busy();

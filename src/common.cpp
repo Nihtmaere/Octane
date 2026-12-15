@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 #include <dwrite.h>
+#include <filesystem>
+#include <fstream>
 #include <unordered_map>
 
 uint32_t joaat(const char* text) {
@@ -33,6 +35,30 @@ void note(const std::string& text) { logLine(("[Octane] " + text).c_str()); }
 void say(const std::string& text) {
     showNotification(text.c_str());
     note(text);
+}
+
+bool sure(const std::string& ask) {
+    static std::string s_asked;
+    static double s_until = 0;
+    const double now = seconds();
+    if (s_asked == ask && now <= s_until) {
+        s_asked.clear();
+        return true;
+    }
+    s_asked = ask;
+    s_until = now + 3;
+    say(ask);
+    return false;
+}
+
+bool keep(const std::wstring& path, const std::string& text) {
+    const std::filesystem::path file(path), fresh(path + L".new");
+    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    std::error_code wrong;
+    if (out) std::filesystem::rename(fresh, file, wrong);
+    return out && !wrong;
 }
 
 #ifdef OCTANE_TEST

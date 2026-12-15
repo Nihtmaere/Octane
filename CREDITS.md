@@ -20,6 +20,9 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and what SET_WEATHER_TYPE's arguments do, how the weather goes back to the game's own, the names of the weather types, and that
   a negative wind speed hands the wind back to the weather (its weather notes, from game build 1.0.2.1).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
+- **Kerosene** by ACDevkit and contributors (MIT, https://github.com/ACDevkit/Kerosene): the clothes in `data/Octane/clothes.txt` are from its
+  wardrobe catalog. How a piece is put on and taken off was found by **nvianin** (its issue 1) and **arcalone** (its issue 13), and written up in its
+  research notes.
 - **GTA 6 save editor** by Ethan Aldrich (MIT, https://github.com/0x000NULL/gta6-save-editor): which parts go in which slot, for the colors,
   finishes and lights in `src/colors.h`. Their names are from Kerosene's data files (MIT).
 - **VISE** by letilav0 (MIT): the native that tells the color of a paint.

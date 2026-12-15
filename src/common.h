@@ -12,6 +12,8 @@ std::string format(const char* pattern, ...);
 void say(const std::string& text);                 // a message on screen, also written to ViceHook.log
 void note(const std::string& text);                // ViceHook.log only
 double seconds();                                  // a steady clock
+bool sure(const std::string& ask);                 // asks for a second press: true when it comes within three seconds
+bool keep(const std::wstring& path, const std::string& text);  // a whole file, through one beside it: a crash while writing loses nothing
 
 // An option that has something to undo: step() tells when it was switched on or off since the last call.
 enum class Change { None, On, Off };

@@ -4,6 +4,7 @@
 #include "../src/common.h"
 #include "../src/features.h"
 #include "../src/guard.h"
+#include "../src/look.h"
 #include "../src/pad.h"
 #include "../src/race_logic.h"
 
@@ -21,6 +22,39 @@
 
 extern double g_testClock;
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved);
+
+// ---- what you wear: a T-shirt, pants, shoes and hair ---------------------------------------------------------------------------------
+namespace body {
+constexpr uint32_t kHair = 0x900, kTee = 0x101, kPants = 0x201, kShoes = 0x301;
+std::vector<look::Worn> g_on = {{kHair, joaat("hair"), 0}, {kTee, joaat("tshirts"), 7}, {kPants, joaat("pants"), 0}, {kShoes, joaat("shoes"), 0}};
+std::map<uint32_t, double> g_loading;
+uint32_t g_stuck = 0;  // an item that loads, but doesn't go on
+uint32_t place(uint32_t item) {
+    switch (item) {
+        case 0x110: return joaat("hoodies");
+        case 0x120: return joaat("dress");
+        case 0x202: case 0x820C4204: return joaat("pants");
+        case kShoes: return joaat("shoes");
+        case 0x401: case 0x402: return joaat("hats");
+        case kHair: case 0x901: return joaat("hair");
+        default: return joaat("tshirts");
+    }
+}
+bool wears(uint32_t item) {
+    return std::any_of(g_on.begin(), g_on.end(), [item](const look::Worn& w) { return w.item == item; });
+}
+void off(uint32_t item) {
+    g_on.erase(std::remove_if(g_on.begin(), g_on.end(), [item](const look::Worn& w) { return w.item == item; }), g_on.end());
+}
+}  // namespace body
+std::vector<look::Worn> testLook() { return body::g_on; }
+bool testHasKey(uint32_t item, bool) { return item != 0x103; }
+bool testLoaded(uint32_t item) { return body::g_loading.count(item) && g_testClock > body::g_loading[item] + 0.3; }
+void testLoad(uint32_t item) { if (item != 0x104) body::g_loading.emplace(item, g_testClock); }
+void testClear(const std::vector<uint32_t>& categories) {
+    auto& on = body::g_on;
+    on.erase(std::remove_if(on.begin(), on.end(), [&](const look::Worn& w) { return std::count(categories.begin(), categories.end(), w.category); }), on.end());
+}
 
 namespace {
 
@@ -323,6 +357,12 @@ void stubs() {
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
     n[0x0368842118780FA2ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[1]) == 0x7C407083 ? uint64_t(g_cash) : 0; };
     n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
+    n[0x33E80177B03DA5B6ull] = [](const Cells& a, uint64_t* r) {  // a piece of clothing: person, item and pack, the rest of its key
+        const uint32_t item = uint32_t(a[2]);
+        r[0] = testLoaded(item) && a[3] == 0xFF0F0011 && a[4] == 1;
+        if (r[0] && item != body::g_stuck) body::g_on.push_back({item, body::place(item), uint32_t(a[2] >> 32)});
+    };
+    n[0xD91AA37E72B91618ull] = [](const Cells& a, uint64_t*) { body::off(uint32_t(a[2])); };
     n[0xCC9674C536710C5Cull] = [](const Cells& a, uint64_t* r) {  // a part's color: the main ones all around, from black
         const auto at = std::find(std::begin(kMainColors), std::end(kMainColors), uint32_t(a[0])) - std::begin(kMainColors);
         const int i = int(at) % 250, c[3] = {i * 7 % 256, i * 13 % 256, i * 29 % 256};
@@ -747,6 +787,11 @@ int main(int argc, char** argv) {
     DeleteFileW((hook::folder() + L"Octane\\saved_places.txt").c_str());
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\garage.txt")) << "# test\nBroken|12\nNo Parts|3907B800D6180FB1|\nOld One|"
         << format("%016llX", static_cast<unsigned long long>(spawner::modelKey("banshee"))) << "|00000001,00000002\n";
+    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\clothes.txt")) << "# test\nC|T-Shirts & Tops\nS|Plain T-Shirt\n00000101|m|White\n"
+        "00000102|m|Black\n00000103|m|Nowhere\nS|Slow T-Shirt\n00000104|m|\nS|Her Top\n00000105|f|\nC|Hoodies\nS|Warm Hoodie\n00000110|m|\n"
+        "C|Dresses & Jumpsuits\nS|Long Dress\n00000120|a|\nC|Pants\nS|Jeans\n00000201|m|Blue\n00000202|m|Black\nC|Shoes\nS|Sneakers\n00000301|m|White\n"
+        "C|Hats & Caps\nS|Sun Cap\n00000401|m|Red\n00000402|m|Green\nC|Hairstyles\nS|Buzz Cut\n00000900|m|\nS|Long Waves\n00000901|a|\nC|Nobody Knows\nS|Thing\n00000999|m|\n";
+    DeleteFileW((hook::folder() + L"Octane\\outfits.txt").c_str());
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
     const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
     std::filesystem::remove(races);
@@ -782,7 +827,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 8, "Home: dots where something new is, Player, Weapons, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
+    check(dots() == 9, "Home: dots where something new is, Player, Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -867,7 +912,7 @@ int main(int argc, char** argv) {
     check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
           said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 8, "Home: Player (Training), Weapons, Vehicle, Mod Shop, My Garage, Teleport, World and Settings still have something new");
+    check(dots() == 9, "Home: Player (Training), Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -914,7 +959,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 7, "Home: the dot on World went once you were in it");
+    check(dots() == 8, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1132,6 +1177,63 @@ int main(int argc, char** argv) {
     check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
+    tap(VK_BACK);
+
+    const auto outfits = [](const char* text) {
+        std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\outfits.txt"), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {}).find(text) != std::string::npos;
+    };
+    using body::wears;
+    pick("Wardrobe");
+    check(drawn("CLOTHES") && drawn("T-Shirts & Tops") && drawn("Hoodies") && !drawn("Skirts"), "Wardrobe: the kinds there is something of");
+    if (pictures) picture("wardrobe");
+    pick("My Outfits"); tap(VK_RETURN);
+    check(said("Saved as Outfit") && outfits("Outfit|Jason|00000101:00000007,00000201:00000000,00000301:00000000\n"), "an outfit keeps the clothes and their packs, not the hair");
+    tap(VK_BACK); pick("T-Shirts & Tops");
+    check(drawn("Plain T-Shirt") && drawn("Slow T-Shirt") && !drawn("Her Top") && drawn("On"), "the styles for his body, and which one is on");
+    pick("Plain T-Shirt");
+    check(drawn("White") && drawn("Black") && !drawn("Nowhere"), "its colors, but for one the game has no version of");
+    pick("Black"); frames(90);
+    check(wears(0x102) && !wears(0x101) && wears(body::kPants) && body::g_on.size() == 4 && said("Plain T-Shirt is on") && drawn("On"), "another color takes its place");
+    if (pictures) picture("wardrobe_colors");
+    tap(VK_RETURN); frames(5);
+    check(said("You have that on already") && wears(0x102), "and stays: a top isn't taken off");
+    tap(VK_BACK); pick("Slow T-Shirt"); frames(500);
+    check(said("Slow T-Shirt didn't load: try again") && wears(0x102), "one that never loads leaves you as you were");
+    tap(VK_BACK); pick("Dresses & Jumpsuits"); tap(VK_RETURN); frames(90);
+    check(wears(0x120) && !wears(0x102) && !wears(body::kPants) && wears(body::kShoes), "a dress replaces the top and the pants");
+    tap(VK_BACK); pick("Hoodies");
+    body::g_stuck = 0x110;
+    tap(VK_RETURN); frames(300);
+    check(wears(0x820C4204) && !wears(0x110), "a hoodie that the game refuses");
+    body::g_stuck = 0;
+    tap(VK_RETURN); frames(90);
+    check(wears(0x110) && !wears(0x120) && wears(0x820C4204) && body::g_on.size() == 4, "a hoodie in place of the dress: with pants, and nothing left bare");
+    tap(VK_BACK); pick("Hats & Caps"); tap(VK_RETURN); tap(VK_RETURN); frames(90);
+    check(wears(0x401), "a cap");
+    tap(VK_RETURN); frames(60);
+    check(!wears(0x401) && said("Took off Sun Cap"), "picked again, it comes off");
+    tap(VK_RETURN); frames(90);
+    tap(VK_BACK); tap(VK_BACK); pick("Hair & Body"); pick("Hairstyles"); pick("Long Waves"); frames(90);
+    check(wears(0x901) && !wears(body::kHair), "a new hairstyle replaces the last one");
+    tap(VK_BACK); tap(VK_BACK); pick("Wearing Now");
+    check(drawn("Warm Hoodie") && drawn("Sun Cap") && drawn("Red") && drawn("Unnamed piece"), "Wearing Now");
+    if (pictures) picture("wearing");
+    tap(VK_BACK); pick("My Outfits"); pick("Outfit"); tap(VK_RETURN); frames(120);
+    check(wears(0x101) && wears(body::kPants) && wears(body::kShoes) && wears(0x901) && body::g_on.size() == 4 && said("Outfit is on"), "Wear It: all of the outfit and nothing else, with the hair as it is");
+    tap(VK_RETURN); frames(5);
+    check(said("You have that on already"), "and only once");
+    pick("Rename");
+    for (const char c : std::string("BEACH")) tap(DWORD(c));
+    tap(VK_RETURN);
+    check(outfits("Beach|Jason|"), "an outfit's new name");
+    if (pictures) picture("outfit");
+    pick("Delete"); tap(VK_RETURN);
+    check(!outfits("Beach") && said("Deleted Beach"), "Delete, at the second press");
+    tap(VK_BACK); pick("Pants"); tap(VK_RETURN); pick("Black"); frames(90);
+    check(wears(0x202), "black jeans");
+    tap(VK_BACK); tap(VK_BACK); pick("My Own Clothes"); frames(120);
+    check(wears(body::kPants) && !wears(0x202) && said("Your own clothes are on"), "My Own Clothes: what was on before the first change");
     tap(VK_BACK);
 
     const auto garage = [] {
