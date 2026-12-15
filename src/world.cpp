@@ -141,11 +141,8 @@ menu::Page* page() {
 }
 
 void tick(double now) {
-    static bool s_loaded = false;
-    if (!s_loaded) {  // settings.ini has been read by now
-        s_loaded = true;
-        g_weather = weatherOf(g_savedWeather);
-    }
+    // Read from settings.ini, or reset to default; not while a weather picked in the menu is still to be set.
+    if ((g_weather == g_setWeather || g_setWeather < 0) && g_savedWeather != kWeathers[g_weather].id) g_weather = weatherOf(g_savedWeather);
     applyWeather();
     applyWind();
 

@@ -17,6 +17,10 @@ struct Binding {
     float* real = nullptr;
     std::string* text = nullptr;
     float low = 0, high = 0;
+    bool firstFlag = false;     // the value when it was bound, before settings.ini: its default
+    int firstWhole = 0;
+    float firstReal = 0;
+    std::string firstText;
 };
 std::vector<Binding> g_bindings;
 std::vector<std::string> g_unknown;  // lines of another version: kept as they are
@@ -81,12 +85,14 @@ void bind(const char* name, bool* value) {
     Binding b;
     b.name = name;
     b.flag = value;
+    b.firstFlag = *value;
     g_bindings.push_back(b);
 }
 void bind(const char* name, int* value, int low, int high) {
     Binding b;
     b.name = name;
     b.whole = value;
+    b.firstWhole = *value;
     b.low = float(low);
     b.high = float(high);
     g_bindings.push_back(b);
@@ -95,6 +101,7 @@ void bind(const char* name, float* value, float low, float high) {
     Binding b;
     b.name = name;
     b.real = value;
+    b.firstReal = *value;
     b.low = low;
     b.high = high;
     g_bindings.push_back(b);
@@ -103,7 +110,20 @@ void bind(const char* name, std::string* value) {
     Binding b;
     b.name = name;
     b.text = value;
+    b.firstText = *value;
     g_bindings.push_back(b);
+}
+
+int reset(const std::vector<std::string>& keep) {
+    int changed = 0;
+    for (Binding& b : g_bindings) {
+        if (std::find(keep.begin(), keep.end(), b.name) != keep.end()) continue;
+        if (b.flag && *b.flag != b.firstFlag) *b.flag = b.firstFlag, ++changed;
+        if (b.whole && *b.whole != b.firstWhole) *b.whole = b.firstWhole, ++changed;
+        if (b.real && *b.real != b.firstReal) *b.real = b.firstReal, ++changed;
+        if (b.text && *b.text != b.firstText) *b.text = b.firstText, ++changed;
+    }
+    return changed;
 }
 
 void load() {

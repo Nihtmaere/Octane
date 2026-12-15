@@ -160,6 +160,7 @@ float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
 Vector3 g_pos;
 std::map<uint32_t, float> g_score;
+int g_wantedCleared = 0, g_incidentGone = 0, g_heatCleared = 0, g_reportsCancelled = 0;  // Clear Wanted Level
 // The story's script memory, as Training finds it: a character map with Jason and Lucia, and their records.
 namespace fake {
 uint8_t* g_arena = nullptr;
@@ -353,6 +354,12 @@ void stubs() {
     n[0xE368BC003B701E68ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x37FD10C1898043D5ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int64_t*>(a[1]) = -1; r[0] = 1; };
     n[0x6A19A1115B220A20ull] = [](const Cells& a, uint64_t* r) { fake::g_stats.push_back({reinterpret_cast<uint32_t*>(a[0])[1], int(a[1])}); r[0] = 1; };
+    n[0x6D738559B1B46693ull] = [](const Cells&, uint64_t*) { ++g_wantedCleared; };
+    n[0xC6083B9EAAA46238ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
+    n[0x2BEDDB95C60D4E45ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
+    n[0x9551F511A302F0F2ull] = [](const Cells& a, uint64_t*) { g_incidentGone = int(a[0]); };
+    n[0x86C2F731EA528E4Dull] = [](const Cells&, uint64_t*) { ++g_heatCleared; };
+    n[0x898F4E904B06F050ull] = [](const Cells&, uint64_t*) { ++g_reportsCancelled; };
     n[0xDBC5FD94E329B1B7ull] = [](const Cells& a, uint64_t* r) { give(r, g_score[uint32_t(a[0])]); };
     n[0x4FA3A918D3A62600ull] = [](const Cells& a, uint64_t*) { g_score[uint32_t(a[0])] = arg<float>(a, 1); };
     n[0x8E7E5529D775CC9Full] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(g_condition[uint32_t(a[0])]); };
@@ -762,7 +769,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 5, "Home: dots where something new is, Player, Weapons, Vehicle, Teleport and World");
+    check(dots() == 6, "Home: dots where something new is, Player, Weapons, Vehicle, Teleport, World and Settings");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -842,8 +849,12 @@ int main(int argc, char** argv) {
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
+    g_wantedCleared = 0;
+    on("Clear Wanted Level"); tap(VK_RETURN);
+    check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
+          said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 5, "Home: Player (Training), Weapons, Vehicle, Teleport and World still have something new");
+    check(dots() == 6, "Home: Player (Training), Weapons, Vehicle, Teleport, World and Settings still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -890,7 +901,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 4, "Home: the dot on World went once you were in it");
+    check(dots() == 5, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1488,6 +1499,17 @@ int main(int argc, char** argv) {
     check(flagsAre({0, 9, 14, 14, 14, 0}) && said("Unlocks: the locks are back on the vehicle parts"), "switched off, the locks are back");
     on("Weapons"); tap(VK_RETURN); on("Clothes & Looks"); tap(VK_RETURN); frames(60);
     check(flagsAre({0, 9, 4, 14, 0, 0}), "on all of them");
+    tap(VK_BACK); tap(VK_BACK);
+    pick("Settings"); on("Reset to Default"); tap(VK_RETURN); frames(70);
+    check(said("Press again to reset every option") && settings().find("story.lock_jason=1") != std::string::npos,
+          "Reset to Default asks first");
+    tap(VK_RETURN); frames(70);
+    {
+        const std::string now = settings();
+        check(said("Every option is back to its default") && now.find("story.lock_jason=0") != std::string::npos &&
+              now.find("story.lock_relationship=0") != std::string::npos && now.find("menu.key=123") != std::string::npos &&
+              now.find("menu.seen=regen,") != std::string::npos, "then every option is back, but what you've seen stays");
+    }
 
     check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");
     {  // every page: the help of each row fits, and nothing drawn while the tests ran passed the box's edge

@@ -10,7 +10,7 @@ scratch and still in development.
 
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
-- **Player:** god mode, heal, health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, noclip (Page Up), a full wallet, money for BuckMe
+- **Player:** god mode, heal, health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** colors, body parts, 475 rims, upgrades, tint and neon, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (2x to 10x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
@@ -21,6 +21,7 @@ scratch and still in development.
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
 - **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, and Back To Before
+- **Settings:** the menu key and place, and Reset to Default (your saved places, races, favorites and training stay)
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
   completed by it, and the items of paid editions are left alone.
 

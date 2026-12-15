@@ -46,6 +46,7 @@ void script() {
     g_home.fill = fillHome;
     g_settings.title = "Settings";
     g_settings.fill = fillSettings;
+    g_settings.news = {"reset"};
     menu::start(&g_home);
     player::start();
     noclip::start();

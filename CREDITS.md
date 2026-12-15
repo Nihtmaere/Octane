@@ -20,6 +20,8 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and what SET_WEATHER_TYPE's arguments do, how the weather goes back to the game's own, the names of the weather types, and that
   a negative wind speed hands the wind back to the weather (its weather notes, from game build 1.0.2.1).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
+- **Syarx**, pull request 85 to Kerosene (after worldsmith by worldsmithh): which calls make the police forget you, for Clear Wanted
+  Level. None of the code is used.
 - **Daniel210191**, pull request 134 to Kerosene: where Jason's and Lucia's training levels are kept, how they are found, their
   fields, the body type, the level statistic and the muscle attribute. **codeApe-7**, pull request 160 to Kerosene: the +10 maximum
   health or stamina a strength or cardio level brings. Both as written up in Kerosene's research/training/NOTES.md. None of their

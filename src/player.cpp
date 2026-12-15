@@ -35,9 +35,45 @@ void heal() {
     say("Healed");
 }
 
+// Clear Wanted Level: the stars, and what the police keep on you. CLEAR_PLAYER_WANTED_LEVEL alone drops the stars, but the
+// police still have the crime and come back. So these go too: your incident, your records with the law, the five kinds of
+// heat on you and on the vehicle you use (your outfit and looks among them), your criminal status, the chase difficulty and
+// the police reports not made yet. Which calls, in which order and with what, is from Syarx's pull request 85 to Kerosene
+// (tried in game), after worldsmith by worldsmithh; see CREDITS.md. The code is Octane's own.
+constexpr int kLaw = 0x11CA4541;  // the law: the group the police's records are kept for
+
+bool onRecord(const Ped& me) {
+    return _UNNAMED::_0x15FA506FF1BA23FF(me, 0, Entity{}, TRUE) || _UNNAMED::_0x15FA506FF1BA23FF(me, 4, Entity{}, TRUE);
+}
+
 void clearWanted() {
-    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(game::me());
-    say("The police lost you");
+    const Ped me = game::me();
+    if (!me.valid()) return;
+    const bool before = onRecord(me);
+    const int incident = _UNNAMED::_0xC6083B9EAAA46238(me, 0, FALSE);
+    if (incident != -1 && MISC::IS_INCIDENT_VALID(incident, FALSE)) MISC::DELETE_INCIDENT(incident);
+    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(me);
+    _UNNAMED::_0xA69A47FF7FACE4E7(me, kLaw, FALSE, TRUE);  // your records with the law
+    _UNNAMED::_0x26C0FED09E467C98(me);
+    _UNNAMED::_0xD2E370F78B14A944(me, kLaw, Entity{});    // your criminal status with the law
+    const int other = _UNNAMED::_0x9AB9EA8A6F0865EC(Entity{});
+    if (other != 0 && other != kLaw) _UNNAMED::_0xD2E370F78B14A944(me, other, Entity{});
+    const Vehicle car = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
+    for (int kind = 0; kind < 5; ++kind) _UNNAMED::_0x86C2F731EA528E4D(me, kind, Entity{});  // heat
+    if (car.valid()) {
+        for (int kind = 0; kind < 5; ++kind) _UNNAMED::_0x86C2F731EA528E4D(car, kind, Entity{});
+        _UNNAMED::_0xD2E370F78B14A944(car, kLaw, Entity{});
+    }
+    MISC::_0xDE5E897C76041647(me, TRUE);
+    MISC::_0xDE5E897C76041647(me, FALSE);
+    _UNNAMED::_0x0E31A388B1913533(me, kLaw);
+    _UNNAMED::_0x765EEACC6CBCDD50(me, kLaw, me);
+    _UNNAMED::_0x18C604751D80CE34(me, 0, FALSE);
+    PLAYER::RESET_WANTED_LEVEL_DIFFICULTY(me);
+    _UNNAMED::_0xF5035A70634ED585();
+    AUDIO::CANCEL_ALL_POLICE_REPORTS();
+    note(format("wanted: cleared, on record %d -> %d", int(before), int(onRecord(me))));
+    say("The police lost you, and forgot you");
 }
 
 void neverWanted(const Ped& me, bool on) {
@@ -119,7 +155,8 @@ menu::Page* page() {
     s_wanted.fill = [](menu::Page& p) {
         p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars.");
         p.toggle("Everyone Ignores You", &g_ignored.on, "People, gangs and the police leave you alone.");
-        p.button("Clear Wanted Level", "Ends the chase you're in.", clearWanted);
+        p.button("Clear Wanted Level", "Ends the chase, and the police forget you: your crime, your records, the heat on your outfit, "
+                 "looks and vehicle, and the reports not made yet. They don't come back for it.", clearWanted);
     };
     s_movement.title = "Movement";
     s_movement.fill = [](menu::Page& p) {
