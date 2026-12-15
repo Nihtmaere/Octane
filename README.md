@@ -15,6 +15,7 @@ scratch and still in development.
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
+- **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, and Back To Before
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
   completed by it, and the items of paid editions are left alone.
 

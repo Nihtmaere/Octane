@@ -61,6 +61,11 @@ bool toGround(const Vector3& at);  // onto the ground at x, y, as to a waypoint
 void tick(double now);
 }  // namespace teleport
 
+namespace training {
+menu::Page* page();  // Jason's and Lucia's strength, cardio and focus levels
+void tick();         // the search for them, a step a frame while the page wants it
+}  // namespace training
+
 namespace places {
 menu::Page* page();   // the named places of the map
 menu::Page* saved();  // the spots you saved

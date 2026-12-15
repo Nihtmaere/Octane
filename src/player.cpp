@@ -129,7 +129,7 @@ menu::Page* page() {
         noclip::rows(p);
     };
     s_page.title = "Player";
-    s_page.news = {"focus", "regen"};
+    s_page.news = {"focus", "regen", "training"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
@@ -139,6 +139,7 @@ menu::Page* page() {
         p.open("Movement", &s_movement, "Stamina, falling over, and Noclip.");
         p.open("Cash & Bank", cash::page(), "The wallet and the BuckMe account.");
         p.open("Jason & Lucia", story::page(), "Keep their criminal profiles and their relationship as they are.");
+        p.open("Training", training::page(), "Jason's and Lucia's strength, cardio and focus levels.");
         p.open("Unlocks", unlocks::page(), "What the shops keep for challenges, races and the story.");
     };
     return &s_page;

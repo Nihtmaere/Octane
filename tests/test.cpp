@@ -160,6 +160,43 @@ float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
 Vector3 g_pos;
 std::map<uint32_t, float> g_score;
+// The story's script memory, as Training finds it: a character map with Jason and Lucia, and their records.
+namespace fake {
+uint8_t* g_arena = nullptr;
+bool g_there = true;
+constexpr uint64_t kType = 0x00007FF60ABC4750ull;
+constexpr size_t kSize = 1 << 20;
+std::map<int, std::map<int, int>> g_attr;  // a lead's id, an attribute: its rank
+std::map<int, int> g_pedAttr;
+std::vector<std::pair<uint32_t, int>> g_stats;  // the skill, the level
+int32_t& field(int who, size_t at) { return *reinterpret_cast<int32_t*>(g_arena + (who ? 0x5000 : 0x4000) + 8 + at); }
+template <class T> void put(size_t at, T v) { std::memcpy(g_arena + at, &v, sizeof v); }
+void make() {
+    if (!g_arena) g_arena = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    std::memset(g_arena, 0, kSize);
+    const uint64_t base = reinterpret_cast<uint64_t>(g_arena);
+    put<uint64_t>(0x9000, kType);  // something else that starts the same: no map
+    put<uint64_t>(0x1000, kType);
+    put<uint32_t>(0x1008, 2);
+    put<uint32_t>(0x100C, 4);
+    put<uint64_t>(0x1010, 24);
+    const uint32_t keys[2] = {0x072B3FF4, 0xD058819F}, scopes[2] = {0x25350E5C, 0xB3634B85};
+    put<uint64_t>(0x1028 + 8, 0x1234);  // slot 0: someone else
+    for (int who = 0; who < 2; ++who) {
+        const size_t entry = 0x1028 + size_t(who ? 3 : 1) * 24, owner = who ? 0x3000u : 0x2000u, rec = who ? 0x5000u : 0x4000u;
+        put<uint64_t>(entry + 8, keys[who]);
+        put<uint64_t>(entry + 16, base + owner);
+        put<uint32_t>(owner + 0x0C, keys[who]);
+        put<uint32_t>(owner + 0x10, uint32_t(who));
+        put<uint32_t>(owner + 0x14, scopes[who]);
+        put<uint64_t>(owner + 0x50, base + rec);
+        put<uint32_t>(rec + 8, keys[who]);
+    }
+    const int32_t jason[] = {6, 2, 0, 0, 1, 50, 2, 0, 10, 1, 2, 5}, lucia[] = {13, 1, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0};
+    for (int i = 0; i < 12; ++i) field(0, 4 + size_t(i) * 4) = jason[i], field(1, 4 + size_t(i) * 4) = lucia[i];
+    g_attr = {{1, {{29, 60}, {30, 100}, {31, 100}}}, {2, {{29, 90}, {30, 130}, {31, 130}}}};
+}
+}  // namespace fake
 std::map<uint32_t, int> g_condition;
 float g_bondNow = 40;
 float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus meter of 13
@@ -307,6 +344,15 @@ void stubs() {
         std::memcpy(reinterpret_cast<void*>(a[2]), &z, sizeof z);
         r[0] = 1;
     };
+    n[0x0CDE8ACB5D22736Dull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[0]) == 0x072B3FF4 ? 1 : uint32_t(a[0]) == 0xD058819F ? 2 : uint64_t(-1); };
+    n[0x5BEA2E0B99571F5Aull] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(fake::g_attr[int(a[0])][int(a[1])]); };
+    n[0xC9441974E6FA0BD7ull] = [](const Cells& a, uint64_t*) { fake::g_attr[int(a[0])][int(a[1])] = int(a[2]); };
+    n[0x6BB683FC651CCE47ull] = [](const Cells&, uint64_t* r) { r[0] = 0x072B3FF4; };
+    n[0xD6FBF21F5B371DC1ull] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(fake::g_pedAttr[int(a[2])]); };
+    n[0xA2B82B1AA25ED1FDull] = [](const Cells& a, uint64_t*) { fake::g_pedAttr[int(a[2])] = int(a[3]); };
+    n[0xE368BC003B701E68ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
+    n[0x37FD10C1898043D5ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int64_t*>(a[1]) = -1; r[0] = 1; };
+    n[0x6A19A1115B220A20ull] = [](const Cells& a, uint64_t* r) { fake::g_stats.push_back({reinterpret_cast<uint32_t*>(a[0])[1], int(a[1])}); r[0] = 1; };
     n[0xDBC5FD94E329B1B7ull] = [](const Cells& a, uint64_t* r) { give(r, g_score[uint32_t(a[0])]); };
     n[0x4FA3A918D3A62600ull] = [](const Cells& a, uint64_t*) { g_score[uint32_t(a[0])] = arg<float>(a, 1); };
     n[0x8E7E5529D775CC9Full] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(g_condition[uint32_t(a[0])]); };
@@ -416,6 +462,13 @@ void build() {
 
 }  // namespace
 
+bool testArena(uint64_t* start, uint64_t* size, uint64_t* mapType) {
+    if (!fake::g_there || !fake::g_arena) return false;
+    *start = reinterpret_cast<uint64_t>(fake::g_arena);
+    *size = fake::kSize;
+    *mapType = fake::kType;
+    return true;
+}
 uint64_t testPlace(uint32_t at) {
     if (at == 0xABB75A0) return reinterpret_cast<uint64_t>(&locks::g_catalog);
     return at == 0xABB81F8 ? reinterpret_cast<uint64_t>(&locks::g_awardList) : reinterpret_cast<uint64_t>(&locks::g_table);
@@ -717,15 +770,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 2, "a dot on each new feature");
+    check(dots() == 3, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(here() == "Health Regen" && dots() == 2, "also while you are on it");
+    check(here() == "Health Regen" && dots() == 3, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
-    check(dots() == 1, "not after that: only the one not seen yet");
+    check(dots() == 2, "not after that: only the ones not seen yet");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -782,7 +835,7 @@ int main(int argc, char** argv) {
     g_hasFocus = true; tap(VK_RETURN); g_focus = 2; frames(60);
     check(g_focus == 2, "switched off, it drains as usual");
     on("God Mode");
-    check(dots() == 0, "it goes when you have seen it, whatever is switched on");
+    check(dots() == 1, "it goes when you have seen it, whatever is switched on: Training is left");
     frames(90);
     check(settings().find("regen,") != std::string::npos && settings().find("focus,") != std::string::npos, "and settings.ini remembers that");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
@@ -790,7 +843,7 @@ int main(int argc, char** argv) {
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 4, "Home: Weapons, Vehicle, Teleport and World still have something new");
+    check(dots() == 5, "Home: Player (Training), Weapons, Vehicle, Teleport and World still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -837,7 +890,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 3, "Home: the dot on World went once you were in it");
+    check(dots() == 4, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1207,6 +1260,48 @@ int main(int argc, char** argv) {
     g_bondNow = 10; frames(70);
     check(g_bondNow == 40, "Lock Relationship too (and the cursor skips the plain texts)");
     if (pictures) picture("story");
+    fake::make();
+    DeleteFileW((hook::folder() + L"Octane\\training_before.txt").c_str());
+    tap(VK_BACK); pick("Training");
+    check(drawn("Looking for their levels..."), "Training looks for their levels first");
+    frames(3);
+    check(drawn("< 2 of 4 >") && drawn("1 of 4") && drawn("3 of 4") && drawn("4 of 4"), "and shows them");
+    on("Strength"); tap(VK_RIGHT);
+    check(fake::field(0, 0x14) == 2 && fake::field(0, 0x18) == 0 && fake::field(0, 0x1C) == 0 && fake::field(0, 4) == 10 &&
+          said("Jason's strength: 3 of 4"), "Right: Jason's strength goes up a level, from nothing in it, with the body to match");
+    check(fake::g_attr[1][30] == 110 && fake::g_attr[1][29] == 80 && fake::g_pedAttr[30] == 110 &&
+          !fake::g_stats.empty() && fake::g_stats.back() == std::make_pair(0xBA36579Au, 2), "10 more health, the muscles and the game's statistic");
+    {
+        std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\training_before.txt"), std::ios::binary);
+        const std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        check(all.find("jason strength 1 50 2") != std::string::npos, "what it was is kept, for Back To Before");
+    }
+    pick("Max Out");
+    check(fake::field(0, 0x14) == 3 && fake::field(0, 0x20) == 3 && fake::field(0, 0x2C) == 3 && fake::g_attr[1][30] == 120 &&
+          fake::g_attr[1][31] == 130 && said("Jason's training is at the top"), "Max Out: all at 4, with the health and stamina they bring");
+    tap(VK_DOWN);
+    check(here() == "Strength", "Lucia's strength");
+    tap(VK_RIGHT);
+    check(fake::field(1, 0x14) == 4 && fake::field(1, 4) == 16 && fake::g_attr[2][30] == 130 && fake::g_attr[2][29] == 100 &&
+          said("Lucia's strength: 5, her special body"), "Lucia has one more: her special body, which brings no health");
+    tap(VK_RIGHT); tap(VK_LEFT); tap(VK_LEFT);
+    check(fake::field(1, 0x14) == 2 && fake::field(1, 4) == 9 && fake::g_attr[2][30] == 120, "and back down, losing a level's health");
+    if (pictures) picture("training");
+    on("Back To Before"); tap(VK_RETURN);
+    check(fake::field(0, 0x14) == 1 && fake::field(0, 0x18) == 50 && fake::field(0, 0x1C) == 2 && fake::field(0, 4) == 6 &&
+          fake::field(0, 0x20) == 0 && fake::field(0, 0x24) == 10 && fake::field(0, 0x2C) == 2 && fake::field(0, 0x30) == 5 &&
+          fake::field(1, 0x14) == 3 && fake::field(1, 4) == 13, "Back To Before: every level as it was, points and workouts too");
+    check(fake::g_attr[1][30] == 100 && fake::g_attr[1][31] == 100 && fake::g_attr[2][30] == 130 &&
+          said("The training levels are back as they were") &&
+          GetFileAttributesW((hook::folder() + L"Octane\\training_before.txt").c_str()) == INVALID_FILE_ATTRIBUTES,
+          "with their health and stamina, and nothing more to put back");
+    fake::g_there = false;
+    on("Strength"); tap(VK_RIGHT); frames(2);
+    check(said("The training levels have moved: looking for them again") && drawn("Load a story save first.") &&
+          fake::field(0, 0x14) == 1, "a save loading: nothing is written, and the page says so");
+    fake::g_there = true;
+    pick("Look Again"); frames(3);
+    check((drawn("2 of 4") || drawn("< 2 of 4 >")) && drawn("Back To Before"), "Look Again finds them");
     // The pad and the open menu. GameInput's bits: 1 Menu, 4 A, 8 B, 0x100 D-pad Left, 0x800 R1.
     g_held = {0x4 | 0x1, 0, 1.f, 0.5f, 0, 0.7f, 0};
     check(gameSees().buttons == 0x1 && gameSees().rightTrigger == 0, "menu open: no shooting and no buttons, but Options still pauses");

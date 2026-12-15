@@ -20,6 +20,10 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   and what SET_WEATHER_TYPE's arguments do, how the weather goes back to the game's own, the names of the weather types, and that
   a negative wind speed hands the wind back to the weather (its weather notes, from game build 1.0.2.1).
   `data/Octane/parts.txt` (the names of parts, and which ones each model comes with) is made from its data files (MIT).
+- **Daniel210191**, pull request 134 to Kerosene: where Jason's and Lucia's training levels are kept, how they are found, their
+  fields, the body type, the level statistic and the muscle attribute. **codeApe-7**, pull request 160 to Kerosene: the +10 maximum
+  health or stamina a strength or cardio level brings. Both as written up in Kerosene's research/training/NOTES.md. None of their
+  code is used.
 - **oakboat/gta6master** (MIT) and **VISE**: how a vehicle is unlocked and its immobilizer cleared (lock state 1 and two flags), for No Key Needed.
 - **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
 - **Gamen0ut** and **woxa99**, in their pull requests to Kerosene: that Focus is the special ability in place 0, and which native charges it.

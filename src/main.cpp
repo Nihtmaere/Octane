@@ -76,6 +76,7 @@ void script() {
             story::tick(now);
             unlocks::tick(now);
             world::tick(now);
+            training::tick();
             guard::tick(now);
         }
         hud::wipe(now);
