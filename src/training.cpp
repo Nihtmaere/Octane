@@ -17,10 +17,10 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #ifdef OCTANE_TEST
 bool testArena(uint64_t* start, uint64_t* size, uint64_t* mapType);  // the test's stand-in for the story's script memory
@@ -273,12 +273,13 @@ void readBefore() {
     g_beforeRead = true;
     std::ifstream in(beforeFile(), std::ios::binary);
     for (std::string line; std::getline(in, line);) {
-        char who[16] = {}, skill[16] = {};
+        std::istringstream words(line);
+        std::string who, skill;
         Value v;
-        if (std::sscanf(line.c_str(), "%15s %15s %d %d %d", who, skill, &v.level, &v.points, &v.sessions) != 5) continue;
+        if (!(words >> who >> skill >> v.level >> v.points >> v.sessions)) continue;
         for (int w = 0; w < 2; ++w)
             for (int s = 0; s < kSkills; ++s)
-                if (!std::strcmp(who, kKey[w]) && !std::strcmp(skill, kLower[s]) && fits(w, Skill(s), v)) g_before[w][s] = {true, v};
+                if (who == kKey[w] && skill == kLower[s] && fits(w, Skill(s), v)) g_before[w][s] = {true, v};
     }
 }
 
