@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/octane-logo-dark.png">
+  <img alt="Octane" src="art/octane-logo-light.png" width="480">
+</picture>
+
 # Octane
 
 A trainer for GTA VI story mode (build 1.0.2.1), on [ViceHook](https://github.com/0x000NULL/vicehook). Version 2 is written from
