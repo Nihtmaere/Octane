@@ -12,6 +12,7 @@ void tick(double now);
 namespace weapons {
 menu::Page* page();
 bool fillSpare(const Ped& me);  // the spare bullets for the gun in your hands; false: no gun there
+uint32_t held(const Ped& me);   // the weapon in your hands, 0 for none
 }  // namespace weapons
 
 namespace noclip {

@@ -8,6 +8,26 @@ namespace {
 Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_noReload, g_focus, g_regen;
 Ped g_ped;                      // the ped the options are on: switching character gives another one
 int g_maxWanted = 0;            // the game's own limit, from before Never Wanted
+uint32_t g_held = 1;            // the weapon No Reload last looked at; 1 is no weapon, so the next look always sets it
+
+// A molotov or C4 with an endless magazine never comes into your hand, so No Reload leaves those alone: the thrown
+// ones, and any one-shot weapon that isn't a launcher.
+bool oneShot(const Ped& me, uint32_t w) {
+    const Hash group = WEAPON::GET_WEAPONTYPE_GROUP(w);
+    if (group == joaat("GROUP_THROWN")) return true;
+    return group != joaat("GROUP_HEAVY") && WEAPON::GET_MAX_AMMO_IN_CLIP(me, w) <= 1;
+}
+
+void noReload(const Ped& me, bool again) {
+    const uint32_t w = weapons::held(me);
+    if (w == g_held && !again) return;
+    const bool skip = w && oneShot(me, w);
+    if (w != g_held && w)
+        note(format("no reload: weapon %08X, group %08X, clip %d%s", w, uint32_t(WEAPON::GET_WEAPONTYPE_GROUP(w)),
+                    WEAPON::GET_MAX_AMMO_IN_CLIP(me, w), skip ? ", left alone" : ""));
+    g_held = w;
+    WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, !skip);
+}
 
 void heal() {
     const Ped me = game::me();
@@ -126,7 +146,7 @@ menu::Page* page() {
 
 void ammoRows(menu::Page& page) {
     page.toggle("Infinite Ammo", &g_ammo.on, "Your spare bullets never run out. You still empty the magazine and reload.").fresh = "ammo";
-    page.toggle("No Reload", &g_noReload.on, "The magazine never empties, so you never reload.").fresh = "no_reload";
+    page.toggle("No Reload", &g_noReload.on, "The magazine never empties, so you never reload. Thrown weapons such as molotovs and C4 work as usual.").fresh = "no_reload";
 }
 
 void tick(double now) {
@@ -139,7 +159,9 @@ void tick(double now) {
     if (g_god.step() == Change::Off) god(me, false);
     if (g_noRagdoll.step() == Change::Off) standFirm(me, false);
     if (g_ignored.step() == Change::Off) ignore(me, false);
-    if (g_noReload.step() == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
+    const Change reload = g_noReload.step();
+    if (reload == Change::Off) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, FALSE);
+    if (reload != Change::None || !same) g_held = 1;
     const Change wanted = g_neverWanted.step();
     if (wanted != Change::None) neverWanted(me, wanted == Change::On);
 
@@ -151,11 +173,12 @@ void tick(double now) {
     if (g_regen.on) regen(me, now);
     if (g_noRagdoll.on) standFirm(me, true);  // every frame: one explosion in between is enough to fall
     static Timer timer{0.5};
-    if (!timer.due(now) && same) return;
+    const bool due = timer.due(now) || !same;
+    if (g_noReload.on) noReload(me, due);  // every frame: it must be off before a molotov reaches your hand
+    if (!due) return;
     if (g_god.on) god(me, true);
     if (g_stamina.on) PED::_RESTORE_PED_STAMINA(me, 100.f);
     if (g_ignored.on) ignore(me, true);
-    if (g_noReload.on) WEAPON::SET_PED_INFINITE_AMMO_CLIP(me, TRUE);
     if (g_ammo.on) weapons::fillSpare(me);
     if (g_neverWanted.on) PLAYER::SET_MAX_WANTED_LEVEL(0);
 }

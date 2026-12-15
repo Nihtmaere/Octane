@@ -221,6 +221,8 @@ menu::Page g_pages[kRackCount];
 
 }  // namespace
 
+uint32_t held(const Ped& me) { return inHands(me); }
+
 // The game keeps spare bullets by kind, not by gun, and says how many of a kind you can have.
 bool fillSpare(const Ped& me) {
     static uint32_t s_gun = 0;

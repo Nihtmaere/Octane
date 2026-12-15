@@ -11,8 +11,8 @@ namespace {
 
 Switch g_unbreakable, g_fuel, g_boost, g_stayOn, g_noKey, g_autoRepair;
 int g_brakes = 0;               // Brake Power: an index into kBrakes
-const char* const kBrakes[] = {"Stock", "2x", "3x", "5x", "10x", "Instant"};
-const float kBrakeTimes[] = {1, 2, 3, 5, 10, 0};  // 0: a dead stop
+const char* const kBrakes[] = {"Stock", "1.25x", "1.5x", "2x", "3x", "5x", "Instant"};  // 2x already slides at speed
+const float kBrakeTimes[] = {1, 1.25f, 1.5f, 2, 3, 5, 0};  // 0: a dead stop
 Vehicle g_fuelled;              // the vehicle Infinite Fuel is on
 Vehicle g_protected;            // the vehicle Unbreakable is on
 int g_proofs = 0;               // what the game itself had made it proof against
@@ -239,7 +239,7 @@ void start() {
     config::bind("vehicle.stay_on_bikes", &g_stayOn.on);
     config::bind("vehicle.no_key", &g_noKey.on);
     config::bind("vehicle.auto_repair", &g_autoRepair.on);
-    config::bind("vehicle.brake_power", &g_brakes, 0, 5);
+    config::bind("vehicle.brake_power", &g_brakes, 0, 6);
 }
 
 menu::Page* page() {

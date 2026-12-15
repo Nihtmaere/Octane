@@ -160,6 +160,7 @@ bool g_down = false;
 float g_bottle = 0, g_nitrous = 0;  // its size, and what is left
 bool g_boosting = false;
 uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
+constexpr uint32_t kMolotov = 0x0B0B0B0B, kRocket = 0x0C0C0C0C;  // a thrown weapon, a one-shot launcher
 int g_spare = 0, g_mostSpare = 200, g_spareSets = 0, g_offBike = 0;
 bool g_noReload = false;
 uint32_t g_weatherSet = 0;       // the last SET_WEATHER_TYPE: its type, now, persist and flags
@@ -236,6 +237,10 @@ void stubs() {
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
     n[0x2BD74AAD0D65E791ull] = [](const Cells& a, uint64_t* r) { r[0] = (g_phantom && g_phantom == uint32_t(a[2])) || (g_holster && g_holster == uint32_t(a[2])); for (uint32_t w : g_carried) r[0] |= w == uint32_t(a[2]); };
     n[0xEA2BB98924C11E6Cull] = [](const Cells& a, uint64_t*) { if ((a[2] == 2 || a[2] == 3) && !g_carried.empty()) g_carried.pop_back(); };  // the newest goes
+    n[0xAE6600DA1235EB35ull] = [](const Cells& a, uint64_t* r) {
+        r[0] = uint32_t(a[0]) == kMolotov ? joaat("GROUP_THROWN") : uint32_t(a[0]) == kRocket ? joaat("GROUP_HEAVY") : joaat("GROUP_PISTOL");
+    };
+    n[0x15769D055C723003ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[2]) == kMolotov || uint32_t(a[2]) == kRocket ? 1 : 17; };
     n[0x465FE2ABC5781BB4ull] = [](const Cells& a, uint64_t* r) {
         if (a[3] == 0 && g_inHands) {
             *reinterpret_cast<uint32_t*>(a[2]) = g_inHands;
@@ -846,6 +851,11 @@ int main(int argc, char** argv) {
     g_inHands = 0;
     on("No Reload"); tap(VK_RETURN); frames(40);
     check(g_noReload, "No Reload");
+    g_inHands = kMolotov; frames(1);
+    check(!g_noReload, "a molotov in your hands keeps its own magazine");
+    g_inHands = kRocket; frames(1);
+    check(g_noReload, "a launcher doesn't");
+    g_inHands = 0; frames(1);
     g_noReload = false; frames(40);
     check(g_noReload, "it is put back when the game takes it off");
     tap(VK_RETURN); frames(2);
@@ -1049,7 +1059,7 @@ int main(int argc, char** argv) {
     check(g_fixed > fixedBefore + 2, "or a tyre bursts");
     g_burst = false; g_health[1] = 0.9f;
     tap(VK_RETURN); g_inCar = false; frames(2);
-    on("Brake Power"); tap(VK_RIGHT); tap(VK_RIGHT); tap(VK_RIGHT);
+    on("Brake Power"); for (int i = 0; i < 5; ++i) tap(VK_RIGHT);
     check(drawn("< 5x >"), "Brake Power: 5x");
     g_inCar = true; g_forward = 20; frames(5);
     check(g_held0 == 1, "nothing happens while you don't brake");
@@ -1059,7 +1069,7 @@ int main(int argc, char** argv) {
     check(g_held0 == 1, "reversing is left alone");
     g_forward = 20; g_onWheels = false; frames(2);
     check(g_held0 == 1, "and so is a car off the ground");
-    g_onWheels = true; tap(VK_RIGHT); tap(VK_RIGHT); g_keys('S', 1, 0, FALSE, FALSE, FALSE, FALSE); frames(1);
+    g_onWheels = true; tap(VK_RIGHT); g_keys('S', 1, 0, FALSE, FALSE, FALSE, FALSE); frames(1);
     check(drawn("< Instant >") && g_held0 == 0, "Instant stops you dead");
     g_keys('S', 1, 0, FALSE, FALSE, TRUE, TRUE); g_held0 = 1;
     tap(VK_RIGHT); g_inCar = false; frames(2);
