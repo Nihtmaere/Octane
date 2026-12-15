@@ -167,6 +167,10 @@ int g_weatherNow = -1, g_weatherPersist = -1, g_weatherFlags = -1, g_persistClea
 bool g_weatherHeld = false, g_clockPaused = false;
 int g_hour = 14, g_minute = 5;
 float g_scale = 1, g_windSet = -5, g_carShare = 1, g_pedShare = 1;
+Entity g_entering;               // the vehicle you are walking up to
+int g_lockState = 2, g_immobilized = 2;  // the doors' lock (1: open), and the immobilizer's two flags still set
+bool g_burst = false, g_onWheels = true;
+float g_forward = 0;             // the car's speed along its nose
 
 bool g_places = true;            // the game says which weapon is where
 uint32_t g_holster = 0;          // what is in a handgun's place
@@ -198,6 +202,14 @@ void stubs() {
     n[0xAF7AB7A9697D509Full] = [](const Cells& a, uint64_t*) { g_scale = arg<float>(a, 0); };
     n[0x03D84ECC9F9C8B14ull] = [](const Cells& a, uint64_t*) { g_carShare = arg<float>(a, 0); };
     n[0x20E10293D13ADD21ull] = [](const Cells& a, uint64_t*) { g_pedShare = arg<float>(a, 0); };
+    n[0x27C85A0306D96E51ull] = [](const Cells&, uint64_t* r) { give(r, g_entering); };
+    n[0xF8A2AA2669087595ull] = [](const Cells& a, uint64_t*) { g_lockState = int(a[2]); };
+    n[0xE0EF4FFB6A7C23C7ull] = [](const Cells& a, uint64_t*) { if (!a[2]) g_immobilized &= ~1; };
+    n[0xEF7185CF3B34C7C6ull] = [](const Cells& a, uint64_t*) { if (!a[2]) g_immobilized &= ~2; };
+    n[0x0522993D57192214ull] = [](const Cells& a, uint64_t* r) { r[0] = g_burst && a[2] == 1; };
+    n[0xD69AB11FF2A2EE6Aull] = [](const Cells&, uint64_t* r) { r[0] = g_onWheels; };
+    n[0x95BE623A0D24F67Eull] = [](const Cells&, uint64_t* r) { give(r, game::vec(0.1f, g_forward, 0)); };
+    n[0xEB31C3C7A18DFDD6ull] = [](const Cells&, uint64_t* r) { give(r, 1.f / 60); };
     n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
     n[0xCAC43A3DF62352DDull] = [](const Cells&, uint64_t* r) { r[0] = g_bottle > 0; };
     n[0x6A3A984C13B3B0E7ull] = [](const Cells&, uint64_t* r) { r[0] = g_boosting; };
@@ -1017,6 +1029,41 @@ int main(int argc, char** argv) {
     check(g_offBike == 1, "Never Fall Off Bikes");
     tap(VK_RETURN); frames(2);
     check(g_offBike == 0, "off: the game decides again");
+
+    g_entering = Entity{0x77, 0x88};
+    pick("No Key Needed"); frames(20);
+    check(g_lockState == 1 && g_immobilized == 0, "No Key Needed: the car you walk up to opens and starts");
+    g_entering = Entity{}; g_lockState = 2; g_immobilized = 3; g_inCar = true; frames(20);
+    check(g_lockState == 1 && g_immobilized == 0, "and the one you sit in");
+    tap(VK_RETURN); g_lockState = 2; g_immobilized = 3; frames(20);
+    check(g_lockState == 2 && g_immobilized == 3, "switched off, it leaves cars alone");
+    g_inCar = false; frames(2);
+    const int fixedBefore = g_fixed;
+    pick("Auto Repair"); g_inCar = true; frames(20);
+    check(g_fixed == fixedBefore + 1, "Auto Repair repairs the car you get in");
+    frames(120);
+    check(g_fixed == fixedBefore + 1, "and leaves a whole car alone");
+    g_health[1] = 0.5f; frames(40);
+    check(g_fixed == fixedBefore + 2, "it repairs it when it is damaged");
+    g_burst = true; frames(40);
+    check(g_fixed > fixedBefore + 2, "or a tyre bursts");
+    g_burst = false; g_health[1] = 0.9f;
+    tap(VK_RETURN); g_inCar = false; frames(2);
+    on("Brake Power"); tap(VK_RIGHT); tap(VK_RIGHT); tap(VK_RIGHT);
+    check(drawn("< 5x >"), "Brake Power: 5x");
+    g_inCar = true; g_forward = 20; frames(5);
+    check(g_held0 == 1, "nothing happens while you don't brake");
+    g_keys('S', 1, 0, FALSE, FALSE, FALSE, FALSE); frames(1);
+    check(std::fabs(g_held0 - (20 - 4 * 7.f / 60)) < 0.01f, "braking: four times a car's own brakes more, each frame");
+    g_held0 = 1; g_forward = -5; frames(2);
+    check(g_held0 == 1, "reversing is left alone");
+    g_forward = 20; g_onWheels = false; frames(2);
+    check(g_held0 == 1, "and so is a car off the ground");
+    g_onWheels = true; tap(VK_RIGHT); tap(VK_RIGHT); g_keys('S', 1, 0, FALSE, FALSE, FALSE, FALSE); frames(1);
+    check(drawn("< Instant >") && g_held0 == 0, "Instant stops you dead");
+    g_keys('S', 1, 0, FALSE, FALSE, TRUE, TRUE); g_held0 = 1;
+    tap(VK_RIGHT); g_inCar = false; frames(2);
+    check(drawn("< Stock >"), "and Stock is the game's own again");
     const Entity other{0x55, 0x66}, mineNow = g_ride;
     pick("Infinite Fuel"); frames(90);
     check(g_tank == 25 && g_leastFuel == 0, "Infinite Fuel does nothing on foot");

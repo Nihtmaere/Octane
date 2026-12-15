@@ -1,12 +1,18 @@
 // Octane - Vehicle: the one you're in.
 #include "features.h"
 
+#include "pad.h"
+
+#include <algorithm>
 #include <cstring>
 
 namespace vehicle {
 namespace {
 
-Switch g_unbreakable, g_fuel, g_boost, g_stayOn;
+Switch g_unbreakable, g_fuel, g_boost, g_stayOn, g_noKey, g_autoRepair;
+int g_brakes = 0;               // Brake Power: an index into kBrakes
+const char* const kBrakes[] = {"Stock", "2x", "3x", "5x", "10x", "Instant"};
+const float kBrakeTimes[] = {1, 2, 3, 5, 10, 0};  // 0: a dead stop
 Vehicle g_fuelled;              // the vehicle Infinite Fuel is on
 Vehicle g_protected;            // the vehicle Unbreakable is on
 int g_proofs = 0;               // what the game itself had made it proof against
@@ -160,6 +166,70 @@ void stayOn(double now) {
     PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(game::me(), g_stayOn.on ? 1 : 0);
 }
 
+// No key, no lock: the doors open, and the engine starts without hot-wiring or a cloned key. Unlocked is lock state 1; the two flags
+// are the immobilizer's (oakboat/gta6master and VISE clear them the same way). The car you are getting into is done before you reach
+// its door, and the one you are in too, since some cars only ask once you sit in them.
+void unlock(const Vehicle& v) {
+    VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 1);
+    vh::invoke<void>(0xE0EF4FFB6A7C23C7ull, v, FALSE);
+    vh::invoke<void>(0xEF7185CF3B34C7C6ull, v, FALSE);
+}
+
+void noKey(double now) {
+    static Timer timer{0.25};
+    static Vehicle s_told;
+    if (g_noKey.step() == Change::On) s_told = Vehicle{};
+    if (!g_noKey.on || !timer.due(now)) return;
+    const Ped me = game::me();
+    for (const Vehicle v : {Vehicle(PED::GET_VEHICLE_PED_IS_ENTERING(me, FALSE)), game::myVehicle()}) {
+        if (!v.valid() || !ENTITY::DOES_ENTITY_EXIST(v)) continue;
+        unlock(v);
+        if (v != s_told) note("no key: unlocked the vehicle you're getting into or sit in");
+        s_told = v;
+    }
+}
+
+// Repairs the vehicle you're in when anything of it is below what it was at its best, or a tyre burst: not all the time, which
+// would turn a turret back to the front every half second. A vehicle is repaired once as you get in, so its best is full.
+void autoRepair(double now) {
+    static Timer timer{0.5};
+    static Vehicle s_in;
+    static Health s_best;
+    g_autoRepair.step();
+    const Vehicle v = g_autoRepair.on ? game::myVehicle() : Vehicle{};
+    if (!v.valid()) {
+        s_in = Vehicle{};
+        return;
+    }
+    if (v == g_protected || (!timer.due(now) && v == s_in)) return;  // Unbreakable already keeps it whole
+    const Health h = healthOf(v);
+    bool fix = v != s_in || h.below(s_best);
+    for (int tyre = 0; tyre < 8 && !fix; ++tyre) fix = VEHICLE::IS_VEHICLE_TYRE_BURST(v, tyre, FALSE) != FALSE;
+    if (fix) {
+        VEHICLE::SET_VEHICLE_FIXED(v);
+        if (v == s_in) note("auto repair: repaired");
+    }
+    s_in = v;
+    if (fix) s_best = healthOf(v);
+    else s_best = Health{std::max(s_best.engine, h.engine), std::max(s_best.body, h.body), std::max(s_best.tank, h.tank)};
+}
+
+// Stronger brakes: while you brake (S, or the left trigger) and roll forwards on the ground, the vehicle you drive loses speed that
+// many times as fast as a car's own brakes, about 7 m/s each second. Reversing is left alone, and so is anything in the air or water.
+void brakes() {
+    if (!g_brakes) return;
+    const Vehicle v = game::driving();
+    if (!v.valid() || !VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(v) || ENTITY::IS_ENTITY_IN_AIR(v)) return;
+    VhPad pad{};
+    const bool held = hook::keyDown('S') || (pad::state(&pad) && pad.leftTrigger > 60);
+    if (!held) return;
+    const Vector3 speed = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, v, TRUE);  // GET_ENTITY_SPEED_VECTOR, the vehicle's own way round
+    if (speed.y < 0.5f) return;
+    const float times = kBrakeTimes[g_brakes];
+    const float slower = times == 0 ? 0.f : std::max(0.f, speed.y - (times - 1) * 7.f * MISC::GET_FRAME_TIME());
+    VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, slower, FALSE);
+}
+
 }  // namespace
 
 void start() {
@@ -167,16 +237,22 @@ void start() {
     config::bind("vehicle.infinite_fuel", &g_fuel.on);
     config::bind("vehicle.infinite_boost", &g_boost.on);
     config::bind("vehicle.stay_on_bikes", &g_stayOn.on);
+    config::bind("vehicle.no_key", &g_noKey.on);
+    config::bind("vehicle.auto_repair", &g_autoRepair.on);
+    config::bind("vehicle.brake_power", &g_brakes, 0, 5);
 }
 
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "boost", "bike"};
+    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
+        p.toggle("Auto Repair", &g_autoRepair.on, "The vehicle you're in fixes itself as soon as it is damaged or a tyre bursts, and when you get in.").fresh = "autorepair";
+        p.toggle("No Key Needed", &g_noKey.on, "Any vehicle opens and starts for you: no locked doors, no hot-wiring, no cloned key. Switched off, those you opened stay open.").fresh = "nokey";
+        p.choice("Brake Power", &g_brakes, {std::begin(kBrakes), std::end(kBrakes)}, "Stronger brakes while you brake rolling forwards. Instant stops you dead.").fresh = "brakes";
         p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.").fresh = "fuel";
         p.toggle("Infinite Boost", &g_boost.on, "Nitrous never runs out, in any vehicle that has it. The Mod Shop fits it, under Performance.").fresh = "boost";
         p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
@@ -188,6 +264,9 @@ menu::Page* page() {
 // The vehicle you drove last stays protected when you get out, until you get in another one.
 void tick(double now) {
     fuel(now);
+    noKey(now);
+    autoRepair(now);
+    brakes();
     boost();
     stayOn(now);
     static Timer timer{0.5};
