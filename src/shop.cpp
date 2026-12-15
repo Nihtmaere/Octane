@@ -379,6 +379,26 @@ int removeTracker(const Vehicle& v) {
     return off;
 }
 
+// A part can bring others or push them out, and a new vehicle may take a moment to tell its parts: so it looks again after each go.
+int wear(const Vehicle& v, const std::vector<uint32_t>& parts) {
+    Ids now = hook::parts(v);
+    for (const double until = seconds() + 2; now.empty() && seconds() < until; now = hook::parts(v)) WAIT(0);
+    if (now.empty()) return -1;
+    Ids off = without(now, parts), on = without(parts, now);
+    for (int go = 1; go <= 8 && !(off.empty() && on.empty()); ++go) {
+        note(format("shop: putting saved parts on, go %d: %d off, %d on", go, int(off.size()), int(on.size())));
+        put(v, off, on);
+        WAIT(0);
+        now = hook::parts(v);
+        if (now.empty()) return -1;  // the vehicle is gone
+        off = without(now, parts), on = without(parts, now);
+    }
+    for (uint32_t id : off) note(format("shop: %08X stayed on", id));
+    for (uint32_t id : on) note(format("shop: %08X didn't go on", id));
+    g_cars.erase(std::remove_if(g_cars.begin(), g_cars.end(), [&v](const Car& c) { return c.v == v; }), g_cars.end());  // this is how it came
+    return int(off.size() + on.size());
+}
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Mod Shop";

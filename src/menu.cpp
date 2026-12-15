@@ -494,8 +494,8 @@ void fillSettings(Page& page) {
     page.number("Top to Bottom", &g_y, 0.f, 0.36f, 0.01f, "%.2f", "Moves the menu up and down.");
     page.toggle("Keep Keys From Game", &g_blockKeys, "With an older ViceHook the game gets no keyboard at all while the menu is "
                 "open. Off: you can drive with it open, but the arrows also reach the game.");
-    page.button("Reset to Default", "Press twice. Every option back to how Octane starts, the menu's key and place too. Your saved "
-                "places, races, favorites and training levels stay.", [] {
+    page.button("Reset to Default", "Press twice. Every option back to how Octane starts, the menu's key and place too. Your garage, "
+                "saved places, races, favorites and training levels stay.", [] {
         static double s_sureUntil = 0;
         const double now = seconds();
         if (now > s_sureUntil) {

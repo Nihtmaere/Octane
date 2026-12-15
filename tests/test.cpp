@@ -734,6 +734,8 @@ int main(int argc, char** argv) {
         places << "1|1|Loose Bench|Vice City|\n";
     }
     DeleteFileW((hook::folder() + L"Octane\\saved_places.txt").c_str());
+    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\garage.txt")) << "# test\nBroken|12\nNo Parts|3907B800D6180FB1|\nOld One|"
+        << format("%016llX", static_cast<unsigned long long>(spawner::modelKey("banshee"))) << "|00000001,00000002\n";
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
     const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
     std::filesystem::remove(races);
@@ -769,7 +771,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 6, "Home: dots where something new is, Player, Weapons, Vehicle, Teleport, World and Settings");
+    check(dots() == 7, "Home: dots where something new is, Player, Weapons, Vehicle, My Garage, Teleport, World and Settings");
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
@@ -854,7 +856,7 @@ int main(int argc, char** argv) {
     check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
           said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 6, "Home: Player (Training), Weapons, Vehicle, Teleport, World and Settings still have something new");
+    check(dots() == 7, "Home: Player (Training), Weapons, Vehicle, My Garage, Teleport, World and Settings still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -901,7 +903,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 5, "Home: the dot on World went once you were in it");
+    check(dots() == 6, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -1098,6 +1100,54 @@ int main(int argc, char** argv) {
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
     tap(VK_BACK);
+
+    const auto garage = [] {
+        std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\garage.txt"), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    const auto has = [&garage](const char* text) { return garage().find(text) != std::string::npos; };
+    g_inCar = false;
+    pick("My Garage");
+    check(drawn("Old One") && drawn("SAVED (1)") && !drawn("Broken") && !drawn("No Parts"), "My Garage reads its file, without the damaged lines");
+    tap(VK_RETURN);
+    check(said("Get in a vehicle first") && drawn("SAVED (1)"), "there is nothing to save on foot");
+    g_inCar = true;
+    g_parts = {12, 21, 22, 0x83FD8E1A};  // another hood, another paint and an engine
+    tap(VK_RETURN); tap(VK_RETURN);
+    check(said("Saved as V-STR") && said("Saved as V-STR 2") && has("V-STR 2|") && has("|0000000C,00000015,00000016,83FD8E1A\n"),
+          "Save This Vehicle keeps the model and its parts");
+    pick("V-STR 2");
+    check(drawn("Spawn It") && drawn("Model") && drawn("V-STR"), "its page");
+    pick("Rename");
+    for (const char c : std::string("RACE CAR")) tap(DWORD(c));
+    tap(VK_RETURN);
+    check(has("Race Car|") && !has("V-STR 2|") && drawn("Spawn It"), "Rename");
+    if (pictures) picture("garage_vehicle");
+    g_parts = {1, 2, 3, 0x8BC8BE8D};  // a new one, as it comes
+    const size_t spawnedBefore = g_spawned.size();
+    pick("Spawn It"); frames(40);
+    check(g_spawned.size() == spawnedBefore + 1 && g_spawned.back() == spawner::modelKey("vstr") && said("Spawned Race Car") &&
+          sorted() == Ids{12, 21, 22, 0x83FD8E1A}, "Spawn It brings the same model, with just the parts that were on it");
+    g_parts = {11, 2, 3};
+    pick("Update");
+    check(said("Press again to replace what was saved") && !has("0000000B"), "Update asks first");
+    tap(VK_DOWN); tap(VK_RETURN);
+    check(said("Press again to delete it") && has("Race Car|"), "and its first press doesn't count for Delete");
+    pick("Update"); tap(VK_RETURN);
+    check(said("Updated Race Car") && has("|0000000B,00000002,00000003\n"), "twice: what is on it now");
+    g_parts.push_back(13);
+    tap(VK_RETURN); tap(VK_RETURN);
+    g_parts = {1, 2, 3};
+    pick("Spawn It"); frames(60);
+    check(said("Spawned Race Car, but 1 part differs"), "a part that doesn't go on is said, and it gives up");
+    tap(VK_BACK); pick("Old One"); pick("Update");
+    check(said("That's another model: save it as a new one"), "Update wants the same model");
+    tap(VK_BACK); pick("Race Car"); pick("Delete"); tap(VK_RETURN);
+    check(said("Deleted Race Car") && !has("Race Car|") && has("Old One|") && drawn("V-STR") && drawn("SAVED (2)"), "Delete");
+    if (pictures) picture("garage");
+    tap(VK_BACK);
+    g_parts = {1, 2, 3};
+    g_ride = kCar;
     g_inCar = false;
     pick("Vehicle"); pick("Repair");
     check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");

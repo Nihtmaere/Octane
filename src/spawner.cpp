@@ -46,17 +46,19 @@ void unlock(const Vehicle& v) {
     vh::invoke<void>(0xE0EF4FFB6A7C23C7ull, v, FALSE);  // the immobilizer: without this you would have to hot-wire it
 }
 
-void make(const Model& m, const Kind& kind) {
-    const uint64_t key = modelKey(m.model);
+using Dress = std::function<std::string(const Vehicle&)>;
+
+// `room` and `seat`: how far in front of you it needs to be, and whether it has a driver's seat.
+void make(uint64_t key, const std::string& name, float room, bool seat, const Dress& dress) {
     if (!modelValid(key)) {
-        note(format("spawn %s: the game has no model %016llX", m.model, static_cast<unsigned long long>(key)));
-        return say(std::string("The game doesn't have the ") + m.name);
+        note(format("spawn %s: the game has no model %016llX", name.c_str(), static_cast<unsigned long long>(key)));
+        return say("The game doesn't have the " + name);
     }
     requestModel(key);
     for (const double until = seconds() + 10; !modelLoaded(key);) {
         if (seconds() > until) {
             releaseModel(key);
-            return say(std::string("The ") + m.name + " didn't load");
+            return say("The " + name + " didn't load");
         }
         WAIT(0);
     }
@@ -65,7 +67,7 @@ void make(const Model& m, const Kind& kind) {
     if (!me.valid()) return;
     // In front of you, or of what you drive, on the ground there. High up or at sea there is none near: then at your own height.
     const Vector3 here = game::position(from);
-    const float ahead = kind.ahead + (from == me ? 0.f : 5.f), heading = ENTITY::GET_ENTITY_HEADING(from);
+    const float ahead = room + (from == me ? 0.f : 5.f), heading = ENTITY::GET_ENTITY_HEADING(from);
     Vector3 at = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(from, game::vec(0, ahead, 0));
     at.z = here.z;
     float ground = 0;
@@ -74,20 +76,23 @@ void make(const Model& m, const Kind& kind) {
     Vehicle v;
     const bool made = spawnVehicle(key, at, heading, &v) && exists(v);
     releaseModel(key);
-    note(format("spawn %s: %s at %.1f %.1f %.1f, ground %.1f", m.model, made ? "made" : "refused", at.x, at.y, at.z, ground));
-    if (!made) return say(std::string("The game refused the ") + m.name);
+    note(format("spawn %s: %s at %.1f %.1f %.1f, ground %.1f", name.c_str(), made ? "made" : "refused", at.x, at.y, at.z, ground));
+    if (!made) return say("The game refused the " + name);
     g_made.push_back(v);
     unlock(v);
-    const bool seat = std::strcmp(kind.title, "Trailers") != 0;
     if (g_getIn && seat) {
         PED::SET_PED_INTO_VEHICLE(me, v, -1);
         for (int i = 0; i < 30 && game::myVehicle() != v; ++i) WAIT(0);  // the old one may only go once you are out of it
         VEHICLE::SET_VEHICLE_ENGINE_ON(v, TRUE, TRUE, FALSE);
     }
     if (g_replace) removeOthers(v);
+    const std::string more = dress ? dress(v) : std::string();
     if (g_noTracker) shop::removeTracker(v);
-    say(std::string("Spawned ") + m.name);
+    say("Spawned " + name + more);
 }
+
+bool hasSeat(const Kind& kind) { return std::strcmp(kind.title, "Trailers") != 0; }
+void make(const Model& m, const Kind& kind) { make(modelKey(m.model), m.name, kind.ahead, hasSeat(kind), {}); }
 
 menu::Page g_pages[kKindCount];
 
@@ -172,6 +177,13 @@ std::string nameOf(uint64_t key) {
         for (int i = 0; i < kind.count; ++i)
             if (modelKey(kind.models[i].model) == key) return kind.models[i].name;
     return "";
+}
+
+void bring(uint64_t model, const std::string& name, const std::function<std::string(const Vehicle&)>& dress) {
+    for (const Kind& kind : kKinds)
+        for (int i = 0; i < kind.count; ++i)
+            if (modelKey(kind.models[i].model) == model) return make(model, name, kind.ahead, hasSeat(kind), dress);
+    make(model, name, 12.f, true, dress);  // one the list doesn't have: far enough for most
 }
 
 void start() {

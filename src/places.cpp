@@ -31,9 +31,7 @@ std::vector<Spot> g_saved;
 bool g_savedRead = false;
 int g_shown = -1;                   // the saved spot its page shows
 menu::Finder g_search;
-std::string g_typed;
-int g_letter = 0;
-const char* const kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+menu::Naming g_naming;
 double g_sureUntil = 0;
 
 std::vector<std::string> split(const std::string& line) {
@@ -151,33 +149,13 @@ void saveHere() {
     menu::refresh();
 }
 
-void rename() {
-    std::string name = race::logic::cleanName(g_typed);
-    if (name.empty() || !valid(g_shown)) return say("Type a name first");
-    // Keys come as capitals: "BEACH HOUSE" becomes "Beach House", as with races.
-    for (size_t i = 1; i < name.size(); ++i) if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] != ' ') name[i] = char(name[i] - 'A' + 'a');
-    g_saved[size_t(g_shown)].name = name;
-    writeSaved();
-    menu::back();
-}
-
 void fillRename(menu::Page& p) {
-    const bool onPad = menu::input() != menu::Input::Keyboard;
-    p.typing = &g_typed;
-    if (g_typed.size() > kLongestName) g_typed.resize(kLongestName);
-    menu::Row& field = p.text(!g_typed.empty() ? g_typed : onPad ? "Pick letters" : "Type a name");
-    field.quiet = false;
-    field.field = true;
-    field.help = onPad ? "Left and right choose a letter, and picking it adds it." : "Type the new name, then press Enter.";
-    if (onPad) {
-        field.turn = [](int by) { g_letter = (g_letter + by + 37) % 37; };
-        field.value = [] { return kLetters[g_letter] == ' ' ? std::string("space") : std::string(1, kLetters[g_letter]); };
-        field.pick = [] {
-            if (g_typed.size() < kLongestName) g_typed += kLetters[g_letter];
-            menu::refresh();
-        };
-    }
-    p.button("Save", "Keeps the new name.", rename);
+    g_naming.fill(p, kLongestName, [](const std::string& name) {
+        if (!valid(g_shown)) return;
+        g_saved[size_t(g_shown)].name = name;
+        writeSaved();
+        menu::back();
+    });
 }
 
 void fillSpot(menu::Page& p) {
@@ -190,8 +168,7 @@ void fillSpot(menu::Page& p) {
     s_rename.title = "Rename";
     s_rename.fill = fillRename;
     p.open("Rename", &s_rename, "Give it another name.").pick = [] {
-        g_typed = valid(g_shown) ? g_saved[size_t(g_shown)].name : std::string();
-        g_letter = 0;
+        g_naming.start(valid(g_shown) ? g_saved[size_t(g_shown)].name : std::string());
     };
     p.button("Move It Here", "The spot becomes where you are now, facing the way you face.", [] {
         const Entity body = game::mover();

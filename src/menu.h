@@ -54,6 +54,14 @@ struct Finder {
     std::vector<int> fill(Page& p, const std::vector<Found>& all, const char* what);
 };
 
+// A page to type a name on, or to pick its letters with a pad.
+struct Naming {
+    std::string text;
+    int letter = 0;
+    void start(const std::string& now = "");
+    void fill(Page& p, size_t most, std::function<void(const std::string&)> keep);  // keep: Save was picked, with a name
+};
+
 void start(Page* first);                     // before config::load: binds the menu's own settings
 void key(DWORD code, bool down, bool repeat);
 void frame(double now);                      // once a frame, on the script fiber

@@ -379,35 +379,15 @@ bool sure(int what, const char* ask) {
     return yes;
 }
 
-std::string g_typed;
-int g_letter = 0;
-const char* const kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
-
-void rename() {
-    std::string name = logic::cleanName(g_typed);
-    if (name.empty() || !valid(g_shown)) return say("Type a name first");
-    for (size_t i = 1; i < name.size(); ++i) if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] != ' ') name[i] = char(name[i] - 'A' + 'a');
-    g_races[size_t(g_shown)].name = name;
-    save();
-    menu::back();
-}
+menu::Naming g_naming;
 
 void fillRename(menu::Page& p) {
-    const bool onPad = menu::input() != menu::Input::Keyboard;
-    p.typing = &g_typed;
-    menu::Row& field = p.text(!g_typed.empty() ? g_typed : onPad ? "Pick letters" : "Type a name");
-    field.quiet = false;
-    field.field = true;
-    field.help = onPad ? "Left and right choose a letter, and picking it adds it." : "Type the new name, then press Enter.";
-    if (onPad) {
-        field.turn = [](int by) { g_letter = (g_letter + by + 37) % 37; };
-        field.value = [] { return kLetters[g_letter] == ' ' ? std::string("space") : std::string(1, kLetters[g_letter]); };
-        field.pick = [] {
-            if (g_typed.size() < 20) g_typed += kLetters[g_letter];
-            menu::refresh();
-        };
-    }
-    p.button("Save", "Keeps the new name.", rename);
+    g_naming.fill(p, 20, [](const std::string& name) {
+        if (!valid(g_shown)) return;
+        g_races[size_t(g_shown)].name = name;
+        save();
+        menu::back();
+    });
 }
 
 void fillRace(menu::Page& p) {
@@ -440,10 +420,7 @@ void fillRace(menu::Page& p) {
     p.heading("This race");
     s_rename.title = "Rename";
     s_rename.fill = fillRename;
-    p.open("Rename", &s_rename, "Give it another name.").pick = [] {
-        g_typed.clear();
-        g_letter = 0;
-    };
+    p.open("Rename", &s_rename, "Give it another name.").pick = [] { g_naming.start(); };
     p.button("Clear Best Times", "Press twice. Forgets the best times of this race, for every number of laps.", [] {
         if (locked() || !sure(1, "Press again to clear its best times")) return;
         g_races[size_t(g_shown)].records.clear();

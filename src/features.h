@@ -38,6 +38,8 @@ void tick(double now);
 namespace shop {
 menu::Page* page();
 int removeTracker(const Vehicle& v);  // how many came off
+// Makes these the vehicle's parts, no more and no less. How many still differ; -1: its parts can't be told. Only in a later:: job.
+int wear(const Vehicle& v, const std::vector<uint32_t>& parts);
 }  // namespace shop
 
 namespace cash {
@@ -51,7 +53,14 @@ void start();
 menu::Page* page();
 uint64_t modelKey(const char* name);
 std::string nameOf(uint64_t key);  // of a model; empty when the list doesn't have it
+// Spawns a model with the options of the spawner's page. `dress` gets the vehicle, and what it returns is added to the message. Only
+// in a later:: job.
+void bring(uint64_t model, const std::string& name, const std::function<std::string(const Vehicle&)>& dress);
 }  // namespace spawner
+
+namespace garage {
+menu::Page* page();  // the vehicles you saved
+}  // namespace garage
 
 namespace teleport {
 menu::Page* page();
