@@ -1084,13 +1084,17 @@ int main(int argc, char** argv) {
     while (here() == "Z" || here() == "Z|") tap(VK_DOWN);
     tap(VK_RETURN);
     check(g_parts.size() == 5 && drawn("On"), "rims by name");
+    g_parts.push_back(0x1D07C02C);  // stage 1, from the game's own shop
     tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); pick("Performance");
-    check(drawn("Full Upgrade") && drawn("Engine"), "Performance");
+    check(drawn("Full Upgrade") && drawn("Engine") && drawn("Stage 1"), "an engine upgrade fitted elsewhere is shown");
     tap(VK_RETURN);
     check(said("Upgrades fitted: 1") && std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) == 1, "Full Upgrade takes stage 4");
     if (pictures) picture("performance");
+    tap(VK_DOWN); tap(VK_RIGHT);
+    check(drawn("< Stock >") && !std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) &&
+          !std::count(g_parts.begin(), g_parts.end(), 0x1D07C02Cu), "Stock takes off the engine fitted elsewhere too");
     tap(VK_BACK); pick("Remove Tracker");
-    check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
+    check(said("The tracker is off") && g_parts.size() == 4, "Remove Tracker");
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
     tap(VK_BACK);

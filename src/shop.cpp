@@ -67,8 +67,11 @@ struct Change { Ids added, removed; int now = -1; };
 struct Car {
     Vehicle v;
     Ids original;                // every part it had before the first change
+    Ids own;                     // the parts its model's own versions come with, from parts.txt
     std::map<int, Change> changed;
     std::map<int, Ids> fits;     // what the game says goes on it, asked once
+    Ids live;                    // the parts on it now, read once a frame
+    double liveAt = -1;
 };
 std::deque<Car> g_cars;          // the last few, the newest at the end
 
@@ -151,14 +154,17 @@ Ids ownParts(const Vehicle& v) {
 Car* carOf(const Vehicle& v) {
     for (Car& c : g_cars) if (c.v == v) return &c;
     if (g_cars.size() == 6) g_cars.pop_front();
-    g_cars.push_back(Car{v, hook::parts(v), {}, {}});
+    g_cars.push_back(Car{});
+    g_cars.back().v = v;
+    g_cars.back().original = hook::parts(v);
     Car& c = g_cars.back();
+    c.own = ownParts(v);
     std::string counts;
     for (int i = 0; i < kCount; ++i) {
         if (kChoices[i].list) continue;
         Ids& fits = c.fits[i] = fitting(v, kChoices[i].slot);
         if (kChoices[i].slot == kLivery) {  // the game puts every livery on every vehicle: only the model's own are offered
-            const Ids own = ownParts(v);
+            const Ids& own = c.own;
             counts += format(" %d liveries in all,", int(fits.size()));
             fits.erase(std::remove_if(fits.begin(), fits.end(), [&](uint32_t id) { return !has(own, id); }), fits.end());
         }
@@ -187,10 +193,22 @@ std::string nameOf(Car& c, int row, int i) {
     return it != book().names.end() ? it->second : format("%d", i + 1);
 }
 
-// The choice picked here; -1 is what the vehicle came with.
+const Ids& onNow(Car& c) {
+    if (c.liveAt != seconds()) c.live = hook::parts(c.v), c.liveAt = seconds();
+    return c.live;
+}
+
+// A part from this row's list that is on the vehicle, and isn't one its model came with: an upgrade fitted here or anywhere else,
+// such as the game's own shop.
+bool fitted(Car& c, uint32_t id) { return has(onNow(c), id) && !(has(c.own, id) && has(c.original, id)); }
+
+// The choice on the vehicle now; -1 is what it came with. The colors' and the rest of a fixed list's parts stand for others, so for
+// those it's the choice picked here.
 int current(Car& c, int row) {
     const auto it = c.changed.find(row);
-    return it == c.changed.end() ? -1 : it->second.now;
+    if (choice(row).list && it != c.changed.end() && it->second.now >= 0) return it->second.now;
+    for (int i = countOf(c, row) - 1; i >= 0; --i) if (fitted(c, idOf(c, row, i))) return i;
+    return -1;
 }
 
 void put(const Vehicle& v, const Ids& off, const Ids& on) {
@@ -200,13 +218,20 @@ void put(const Vehicle& v, const Ids& off, const Ids& on) {
 
 void fit(Car& c, int row, int i) {
     Change& ch = c.changed[row];
-    if (i == ch.now) return;
+    if (i == current(c, row)) return;
+    c.liveAt = -1;
     const Ids before = hook::parts(c.v);
     if (before.empty()) return say("This vehicle can't be changed");
     if (i < 0) {
         put(c.v, ch.added, ch.removed);
-        note(format("shop: %s back to stock, %d off, %d on", choice(row).name, int(ch.added.size()), int(ch.removed.size())));
+        // A performance upgrade fitted elsewhere comes off too: stock there is the vehicle without one.
+        int other = 0;
+        if (choice(row).section == kPerformance)
+            for (int k = 0; k < countOf(c, row); ++k) if (fitted(c, idOf(c, row, k))) hook::removePart(c.v, idOf(c, row, k)), ++other;
+        note(format("shop: %s back to stock, %d off, %d on, %d fitted elsewhere off", choice(row).name, int(ch.added.size()),
+                    int(ch.removed.size()), other));
         ch = Change{};
+        c.liveAt = -1;
         return;
     }
     const uint32_t id = idOf(c, row, i);
@@ -219,6 +244,7 @@ void fit(Car& c, int row, int i) {
     for (uint32_t p : went) has(ch.added, p) ? drop(ch.added, p) : ch.removed.push_back(p);
     for (uint32_t p : came) has(ch.removed, p) ? drop(ch.removed, p) : ch.added.push_back(p);
     ch.now = i;
+    c.liveAt = -1;
 }
 
 void withCar(int row, const std::function<void(Car&, int)>& run) {
@@ -235,6 +261,7 @@ void stock() {
     const Ids then = hook::parts(c->v);
     note(format("shop: all stock, %d parts still differ", int(without(then, c->original).size() + without(c->original, then).size())));
     c->changed.clear();
+    c->liveAt = -1;
     say("Back to how it came");
 }
 
@@ -345,7 +372,10 @@ int removeTracker(const Vehicle& v) {
         note(format("shop: tracker %08X %s", id, gone ? "taken off" : "stayed on"));
         off += gone;
     }
-    for (Car& c : g_cars) if (c.v == v) for (uint32_t id : known) drop(c.original, id);  // stock doesn't bring it back
+    for (Car& c : g_cars) if (c.v == v) {
+        for (uint32_t id : known) drop(c.original, id);  // stock doesn't bring it back
+        c.liveAt = -1;
+    }
     return off;
 }
 
