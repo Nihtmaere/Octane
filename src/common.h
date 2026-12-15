@@ -80,6 +80,7 @@ namespace hud {
 float shape();                  // the window's width for its height: what is round stays round
 void write(const std::string& text, float x, float middle, float size, uint32_t color, int align = 1);  // `middle`: of the letters
 void used();                    // something is on the screen this frame; write() tells it too
+float width(const std::string& text, float size);  // how wide drawText draws it, as a share of the window's width
 void wipe(double now);          // at the end of every frame
 }  // namespace hud
 

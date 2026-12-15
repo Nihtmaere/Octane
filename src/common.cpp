@@ -3,6 +3,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <dwrite.h>
+#include <unordered_map>
 
 uint32_t joaat(const char* text) {
     uint32_t h = 0;
@@ -164,6 +166,52 @@ double g_wipeUntil = 0;
 }  // namespace
 
 void used() { g_used = true; }
+
+namespace {
+// ViceHook draws text with DirectWrite in Segoe UI Semibold, `size` times the window's height (its GDI way: the same font).
+// Measured here the same way at 100 units, so the measure is a share of that size.
+IDWriteFactory* writer() {
+    static IDWriteFactory* s_factory = [] {
+        IDWriteFactory* f = nullptr;
+        using Make = HRESULT(WINAPI*)(DWRITE_FACTORY_TYPE, REFIID, IUnknown**);
+        const HMODULE dll = LoadLibraryW(L"dwrite.dll");
+        const auto make = dll ? reinterpret_cast<Make>(reinterpret_cast<void*>(GetProcAddress(dll, "DWriteCreateFactory"))) : nullptr;
+        if (make && FAILED(make(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&f)))) f = nullptr;
+        return f;
+    }();
+    return s_factory;
+}
+
+float measure(const std::string& text) {  // at a height of 100; -1 without DirectWrite
+    static IDWriteTextFormat* s_format = nullptr;
+    IDWriteFactory* f = writer();
+    if (f && !s_format &&
+        FAILED(f->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                   100.f, L"en-us", &s_format)))
+        s_format = nullptr;
+    if (!s_format) return -1;
+    std::wstring wide(text.size() + 1, L'\0');
+    wide.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), &wide[0], int(wide.size()))));
+    IDWriteTextLayout* layout = nullptr;
+    if (FAILED(f->CreateTextLayout(wide.c_str(), UINT32(wide.size()), s_format, 1e6f, 1e3f, &layout))) return -1;
+    DWRITE_TEXT_METRICS m{};
+    const bool ok = SUCCEEDED(layout->GetMetrics(&m));
+    layout->Release();
+    return ok ? m.widthIncludingTrailingWhitespace : -1;
+}
+}  // namespace
+
+float width(const std::string& text, float size) {
+    static std::unordered_map<std::string, float> s_known;
+    if (s_known.size() > 4000) s_known.clear();
+    auto it = s_known.find(text);
+    if (it == s_known.end()) {
+        float w = measure(text);
+        if (w < 0) w = 58.f * float(text.size());  // without DirectWrite: wider than most letters
+        it = s_known.emplace(text, w).first;
+    }
+    return it->second / 100.f * size / shape();
+}
 
 // ViceHook hides its window when nothing is drawn, with the last picture still in it, and the next time shows it before painting: the
 // closed menu flashed up when the speedometer came on. So an empty picture goes in before the window is hidden: a rectangle without a

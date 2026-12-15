@@ -165,25 +165,16 @@ void keepKeysFromGame() {
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------------
+constexpr float kHelpText = 0.0175f;
+
 void drawHelp(const std::string& help, float y) {
     if (help.empty()) return;
-    // The overlay doesn't say how wide a text is, so lines break at a length that fits.
-    std::vector<std::string> lines(1);
-    size_t at = 0;
-    while (at < help.size()) {
-        size_t end = help.find(' ', at);
-        if (end == std::string::npos) end = help.size();
-        const std::string word = help.substr(at, end - at);
-        if (!lines.back().empty() && lines.back().size() + 1 + word.size() > 52) lines.emplace_back();
-        if (!lines.back().empty()) lines.back() += ' ';
-        lines.back() += word;
-        at = end + 1;
-    }
+    const std::vector<std::string> lines = helpLines(help);
     const float h = 0.012f + 0.023f * float(lines.size());
     drawRect(g_x, y, kWidth, h, kBack);
     gradient(g_x, y, kWidth, 0.002f, 0xFF);
     for (size_t i = 0; i < lines.size(); ++i)
-        drawText(lines[i].c_str(), g_x + kPad, y + 0.006f + 0.023f * float(i), 0.0175f, kDim, 0);
+        drawText(lines[i].c_str(), g_x + kPad, y + 0.006f + 0.023f * float(i), kHelpText, kDim, 0);
 }
 
 // The bar under the rows: which buttons do what, for the pad or keyboard you used last. What the row can't do is dimmed.
@@ -224,11 +215,11 @@ void drawFooter(const Page& p, float y) {
 }
 
 // Where you are, from Home on: "HOME > PLAYER". A long way loses its beginning.
-std::string way() {
+std::string way(float room) {
     std::string out;
     for (const Page* p : g_path) out += (out.empty() ? "" : "  >  ") + p->title;
     for (char& c : out) if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    while (out.size() > 42) {
+    while (hud::width(out, 0.0165f) > room) {
         const size_t next = out.find('>', out[0] == '>' ? 1 : 0);
         if (next == std::string::npos) break;
         out.erase(0, next);
@@ -250,9 +241,10 @@ void draw() {
     y += kHeadH;
     gradient(g_x, y, kWidth, 0.003f, 0xFF);
     drawRect(g_x, y + 0.003f, kWidth, kTitleH - 0.003f, kHead);
-    drawText(way().c_str(), g_x + kPad, y + 0.0095f, 0.0165f, kCyan << 8 | 0xFF, 0);
-    if (n > kRowsShown)
-        drawText(format("%d / %d", p.cursor + 1, n).c_str(), g_x + kWidth - kPad, y + 0.0095f, 0.0165f, kDim, 2);
+    const std::string count = n > kRowsShown ? format("%d / %d", p.cursor + 1, n) : "";
+    const float room = kWidth - 2 * kPad - (count.empty() ? 0 : hud::width(count, 0.0165f) + 0.01f);
+    drawText(way(room).c_str(), g_x + kPad, y + 0.0095f, 0.0165f, kCyan << 8 | 0xFF, 0);
+    if (!count.empty()) drawText(count.c_str(), g_x + kWidth - kPad, y + 0.0095f, 0.0165f, kDim, 2);
     y += kTitleH;
     standOn(n ? p.rows[size_t(p.cursor)].fresh : "");
     const int shown = std::min(n, kRowsShown);
@@ -389,6 +381,24 @@ bool types(DWORD code) {
 }
 Input input() { return !g_onPad ? Input::Keyboard : pad::playStation() ? Input::PlayStation : Input::Xbox; }
 void refresh() { g_refill = true; }
+
+Page* first() { return g_first; }
+
+// Lines break where the next word would pass the box's edge.
+std::vector<std::string> helpLines(const std::string& help) {
+    std::vector<std::string> lines(1);
+    size_t at = 0;
+    while (at < help.size()) {
+        size_t end = help.find(' ', at);
+        if (end == std::string::npos) end = help.size();
+        const std::string word = help.substr(at, end - at);
+        if (!lines.back().empty() && hud::width(lines.back() + " " + word, kHelpText) > kWidth - 2 * kPad) lines.emplace_back();
+        if (!lines.back().empty()) lines.back() += ' ';
+        lines.back() += word;
+        at = end + 1;
+    }
+    return lines;
+}
 bool askingKey() { return bool(g_askDone); }
 
 void askKey(const std::string& what, std::function<void(int)> done) {

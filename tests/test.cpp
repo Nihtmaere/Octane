@@ -151,6 +151,8 @@ float g_bondNow = 40;
 float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus meter of 13
 bool g_hasFocus = true;
 Entity g_fuelOf;
+int g_myHealth = 200, g_myMost = 200;
+bool g_down = false;
 float g_bottle = 0, g_nitrous = 0;  // its size, and what is left
 bool g_boosting = false;
 uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
@@ -172,6 +174,10 @@ void world() {
     n[0xE4B883B7859ACA96ull] = [](const Cells& a, uint64_t*) { g_offBike = int(a[2]); };
     n[0x6B5AE56CDDA2D72Aull] = [](const Cells& a, uint64_t*) { g_fuelOf = arg<Entity>(a, 0); g_leastFuel = arg<float>(a, 2); g_tank = std::max(g_tank, g_leastFuel * 50); };
     n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
+    n[0x158C3F087DC97878ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myHealth); };
+    n[0x92E8F3C3EA28A89Full] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myMost); };
+    n[0x742054EA53D89812ull] = [](const Cells& a, uint64_t*) { g_myHealth = int(a[2]); };
+    n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
     n[0xCAC43A3DF62352DDull] = [](const Cells&, uint64_t* r) { r[0] = g_bottle > 0; };
     n[0x6A3A984C13B3B0E7ull] = [](const Cells&, uint64_t* r) { r[0] = g_boosting; };
     n[0xF8608BD96BB7A1E7ull] = [](const Cells& a, uint64_t*) { g_nitrous = g_bottle * arg<float>(a, 2); };
@@ -390,9 +396,18 @@ BOOL nativeExists(uint64_t) { return TRUE; }
 void keyboardHandlerRegister(KeyboardHandler handler) { g_keys = handler; }
 void keyboardHandlerUnregister(KeyboardHandler) {}
 void blockGameInput(uint32_t) {}
-void drawRect(float x, float y, float w, float h, uint32_t c) { g_strokes.push_back(format("R\t%f\t%f\t%f\t%f\t%08X", x, y, w, h, c)); }
+float g_boxLeft = -1, g_boxRight = -1;  // the menu's box, from its rows' background
+std::vector<std::string> g_outside;     // texts that pass its edges
+void drawRect(float x, float y, float w, float h, uint32_t c) {
+    if (std::fabs(w - 0.235f) < 1e-4f) g_boxLeft = x, g_boxRight = x + w;
+    g_strokes.push_back(format("R\t%f\t%f\t%f\t%f\t%08X", x, y, w, h, c));
+}
 void drawText(const char* text, float x, float y, float size, uint32_t c, int align) {
     g_drawn.push_back(text);
+    if (x > g_boxLeft && x < g_boxRight) {  // in the menu
+        const float w = hud::width(text, size), left = align == 0 ? x : align == 1 ? x - w / 2 : x - w;
+        if (left < g_boxLeft || left + w > g_boxRight - 0.004f) g_outside.push_back(text);
+    }
     g_strokes.push_back(format("T\t%f\t%f\t%f\t%08X\t%d\t%s", x, y, size, c, align, text));
 }
 BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
@@ -612,6 +627,9 @@ int main(int argc, char** argv) {
         std::ifstream f(races, std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
+    check(hud::width("The meter for slow motion while you aim stays full", 0.0175f) > 0.2f &&
+              hud::width("The meter for slow motion while you aim stays full", 0.0175f) < 0.3f,
+          "a text is measured as ViceHook draws it: wider than the box was given (the help ran past it)");
     check(hook::homeIn(L"C:\\jaxe\\mods\\") == L"C:\\jaxe\\mods\\Octane\\" && hook::homeIn(L"C:\\jaxe\\mods\\octane\\") == L"C:\\jaxe\\mods\\octane\\" &&
               hook::homeIn(L"C:\\My Octane\\") == L"C:\\My Octane\\Octane\\",
           "its files are in the same folder with ViceHook inside it or beside it");
@@ -643,15 +661,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 1, "a dot on the new feature");
+    check(dots() == 2, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(here() == "Infinite Focus" && dots() == 1, "also while you are on it");
+    check(here() == "Health Regen" && dots() == 2, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
-    check(dots() == 0, "not after that");
+    check(dots() == 1, "not after that: only the one not seen yet");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -676,6 +694,22 @@ int main(int argc, char** argv) {
     check(g_godMe, "God Mode on");
     g_godMe = false; frames(40);
     check(g_godMe, "God Mode is put back when the game takes it off");
+    on("Health Regen"); tap(VK_RETURN);
+    g_myHealth = 60; frames(60);
+    check(g_myHealth == 60, "Health Regen waits two seconds after you were hurt");
+    frames(110);
+    check(g_myHealth > 60 && g_myHealth < 200, "then health comes back, a little at a time");
+    g_myHealth = 50; frames(40);
+    check(g_myHealth == 50, "a new hit makes it wait again");
+    frames(400);
+    check(g_myHealth == 200, "and it stops at full");
+    g_down = true; g_myHealth = 0; frames(200);
+    check(g_myHealth == 0, "never while you are down");
+    g_down = false; g_myHealth = 200;
+    tap(VK_RETURN); g_myHealth = 100; frames(300);
+    check(g_myHealth == 100, "switched off, health is the game's own");
+    on("God Mode");
+    if (pictures) { on("Infinite Focus"); frames(1); picture("help_focus"); on("God Mode"); }
     if (pictures) picture("player");
     frames(90);
     check(settings().find("player.god_mode=1") != std::string::npos, "settings.ini remembers it");
@@ -694,7 +728,7 @@ int main(int argc, char** argv) {
     on("God Mode");
     check(dots() == 0, "it goes when you have seen it, whatever is switched on");
     frames(90);
-    check(settings().find("menu.seen=focus,") != std::string::npos, "and settings.ini remembers that");
+    check(settings().find("regen,") != std::string::npos && settings().find("focus,") != std::string::npos, "and settings.ini remembers that");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
@@ -704,6 +738,7 @@ int main(int argc, char** argv) {
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
+    if (pictures) { on("Remove Carried"); frames(1); picture("help_remove"); on("Infinite Ammo"); }
     if (pictures) picture("weapons");
     g_spare = 30;
     on("Infinite Ammo"); tap(VK_RETURN); frames(60);
@@ -1158,6 +1193,33 @@ int main(int argc, char** argv) {
     check(flagsAre({0, 9, 4, 14, 0, 0}), "on all of them");
 
     check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");
+    {  // every page: the help of each row fits, and nothing drawn while the tests ran passed the box's edge
+        std::vector<menu::Page*> todo{menu::first()}, seen;
+        int helps = 0, long3 = 0;
+        std::string wide;
+        while (!todo.empty()) {
+            menu::Page* p = todo.back();
+            todo.pop_back();
+            if (std::find(seen.begin(), seen.end(), p) != seen.end()) continue;
+            seen.push_back(p);
+            p->rows.clear();
+            if (p->fill) p->fill(*p);
+            for (const menu::Row& r : p->rows) {
+                if (r.target) todo.push_back(r.target);
+                if (r.help.empty()) continue;
+                ++helps;
+                const auto lines = menu::helpLines(r.help);
+                if (lines.size() > 4) { ++long3; std::printf("      %d lines: %s\n", int(lines.size()), r.help.c_str()); }
+                for (const auto& l : lines)
+                    if (hud::width(l, 0.0175f) > 0.235f - 2 * 0.009f) wide = l;
+            }
+        }
+        std::printf("      %d pages, %d helps\n", int(seen.size()), helps);
+        check(helps > 50 && wide.empty(), wide.empty() ? "the help of every row fits its box" : ("too wide: " + wide).c_str());
+        check(long3 == 0, "no help is longer than four lines");
+        for (const auto& t : g_outside) std::printf("      past the edge: %s\n", t.c_str());
+        check(g_outside.empty(), "no text of the menu passed its edges");
+    }
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

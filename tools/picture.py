@@ -15,7 +15,7 @@ for path in sorted(glob.glob('build/*.strokes')):
             pen.rectangle((round(x * W), round(y * H), round((x + w) * W) - 1, max(round((y + h) * H) - 1, round(y * H))), '#' + v[4])
         elif kind == 'T':
             x, y, size = map(float, v[:3])
-            font = ImageFont.truetype('segoeui.ttf', round(size * H * 0.8))
+            font = ImageFont.truetype('seguisb.ttf', round(size * H))  # as ViceHook: Segoe UI Semibold, size x height
             pen.text((x * W, y * H), v[5], '#' + v[3], font, anchor=('la', 'ma', 'ra')[int(v[4])])
         else:
             x, y, w = map(float, v[:3])

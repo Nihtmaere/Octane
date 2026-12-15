@@ -5,7 +5,7 @@
 namespace player {
 namespace {
 
-Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_noReload, g_focus;
+Switch g_god, g_stamina, g_noRagdoll, g_ignored, g_neverWanted, g_ammo, g_noReload, g_focus, g_regen;
 Ped g_ped;                      // the ped the options are on: switching character gives another one
 int g_maxWanted = 0;            // the game's own limit, from before Never Wanted
 
@@ -61,6 +61,24 @@ void focus(const Ped& me, bool fresh) {
     if (has) PLAYER::VI_CHARGE_SPECIAL_ABILITY(me, kFocus, 100.f, TRUE, FALSE);
 }
 
+// Health comes back by itself: 2 s after you were last hurt, as the game's own waits, then 4% of the most every quarter second (empty to
+// full in about 6 s). Never while you are down. The game's recharge multiplier for the player did nothing in game (Kerosene's notes).
+void regen(const Ped& me, double now) {
+    static int s_was = 0;
+    static double s_hurt = 0;
+    static Timer step{0.25};
+    static bool s_told = false;
+    const int health = ENTITY::GET_ENTITY_HEALTH(me), most = ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE);
+    if (health < s_was) s_hurt = now;
+    s_was = health;
+    if (health >= most || now - s_hurt < 2 || !step.due(now) || PED::IS_PED_DEAD_OR_DYING(me, TRUE)) return;
+    const int next = std::min(most, health + std::max(1, most / 25));
+    ENTITY::SET_ENTITY_HEALTH(me, next, Entity{}, FALSE, FALSE);
+    s_was = next;
+    if (!s_told) note(format("regen: %d of %d, coming back", health, most));
+    s_told = true;
+}
+
 }  // namespace
 
 void start() {
@@ -72,6 +90,7 @@ void start() {
     config::bind("player.infinite_ammo", &g_ammo.on);
     config::bind("player.no_reload", &g_noReload.on);
     config::bind("player.infinite_focus", &g_focus.on);
+    config::bind("player.health_regen", &g_regen.on);
 }
 
 menu::Page* page() {
@@ -90,10 +109,11 @@ menu::Page* page() {
         noclip::rows(p);
     };
     s_page.title = "Player";
-    s_page.news = {"focus"};
+    s_page.news = {"focus", "regen"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
+        p.toggle("Health Regen", &g_regen.on, "Your health comes back by itself, two seconds after you were last hurt: empty to full in about six seconds.").fresh = "regen";
         p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.").fresh = "focus";
         p.open("Wanted Level", &s_wanted, "The police and everyone else.");
         p.open("Movement", &s_movement, "Stamina, falling over, and Noclip.");
@@ -127,6 +147,8 @@ void tick(double now) {
     static Timer meter{0.1};
     if (g_focus.on && (meter.due(now) || focusOn)) focus(me, focusOn || !same);
 
+    g_regen.step();
+    if (g_regen.on) regen(me, now);
     if (g_noRagdoll.on) standFirm(me, true);  // every frame: one explosion in between is enough to fall
     static Timer timer{0.5};
     if (!timer.due(now) && same) return;

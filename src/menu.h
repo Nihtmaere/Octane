@@ -62,6 +62,8 @@ void close();
 void back();                                 // to the page before this one
 bool types(DWORD code);                      // the key is being typed into the shown page
 void refresh();                              // fill the shown page again before the next frame
+std::vector<std::string> helpLines(const std::string& help);  // as the help under the menu breaks it
+Page* first();                              // Home
 void fillSettings(Page& page);               // the rows of the Settings page
 std::string keyName(int code);
 // What you play with, going by the last button: a page is filled again when it changes, so its texts can name the right ones.
