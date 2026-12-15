@@ -245,7 +245,7 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes"};
+    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Flip Upright", "Puts it back on its wheels.", flip);

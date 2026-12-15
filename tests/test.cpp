@@ -70,6 +70,16 @@ void tap(DWORD key) {
     g_keys(key, 1, 0, FALSE, FALSE, TRUE, TRUE);
     frames(1);
 }
+// Where a text was written: false if it wasn't.
+bool writtenAt(const char* text, float* x, float* y) {
+    for (const std::string& s : g_strokes) {
+        if (s[0] != 'T' || s.substr(s.rfind('\t') + 1) != text) continue;
+        std::istringstream in(s.substr(2));
+        in >> *x >> *y;
+        return true;
+    }
+    return false;
+}
 bool drawn(const char* text) {
     for (const std::string& s : g_drawn) if (s == text) return true;
     return false;
@@ -1108,9 +1118,23 @@ int main(int argc, char** argv) {
     tap(VK_LEFT);
     g_carSpeed = 0; frames(240);
     check(drawn("PEAK 336"), "the highest speed stays");
+    float mphX = 0, mphY = 0, nowX = 0, nowY = 0;
+    writtenAt("MPH", &mphX, &mphY);
+    on("Move Right"); for (int i = 0; i < 10; ++i) tap(VK_LEFT);
+    on("Move Up"); for (int i = 0; i < 20; ++i) tap(VK_RIGHT);
+    frames(2);
+    check(writtenAt("MPH", &nowX, &nowY) && std::fabs(nowX - (mphX - 0.1f)) < 0.001f && std::fabs(nowY - (mphY - 0.2f)) < 0.001f,
+          "Move Right and Move Up: 10% to the left and 20% up");
+    if (pictures) picture("speedometer_moved");
+    for (int i = 0; i < 100; ++i) tap(VK_RIGHT);
+    frames(2);
+    check(writtenAt("MPH", &nowX, &nowY) && nowY > 0 && nowY < mphY - 0.2f, "it stops at the top of the screen");
+    on("Back In Its Place"); tap(VK_RETURN); frames(2);
+    check(writtenAt("MPH", &nowX, &nowY) && std::fabs(nowX - mphX) < 0.001f && std::fabs(nowY - mphY) < 0.001f &&
+          said("The speedometer is back in its place"), "Back In Its Place");
     pick("Reset Peak"); frames(5);
     check(drawn("PEAK 0"), "until you reset it");
-    tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_UP); tap(VK_LEFT); frames(2);
+    on("Speedometer"); tap(VK_LEFT); frames(2);
     check(!drawn("MPH"), "and it can be switched off");
     g_inCar = false;
     tap(VK_BACK); tap(VK_BACK);

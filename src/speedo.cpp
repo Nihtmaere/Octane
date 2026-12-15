@@ -20,6 +20,7 @@ constexpr uint32_t kGrey = 0xA59CBDFF, kCyan = 0x19F0FFFF, kWhite = 0xFFFFFFFF;
 
 bool g_on = true;
 int g_unit = 0, g_place = 0, g_size = 1;
+float g_right = 0, g_up = 0;                          // moved from its place, in hundredths of the screen
 Vehicle g_car;
 float g_speed = 0, g_shown = 0, g_peak = 0;            // metres a second
 double g_last = 0;
@@ -33,7 +34,8 @@ void draw() {
     }
     s_loaded = true;
     const float shape = hud::shape(), size = kSize[g_size], w = size / shape;
-    const float x = g_place == 1 ? 0.5f - w / 2 : 1.f - w - 0.026f / shape, y = g_place == 2 ? 0.045f : 0.955f - size;
+    const float x0 = g_place == 1 ? 0.5f - w / 2 : 1.f - w - 0.026f / shape, y0 = g_place == 2 ? 0.045f : 0.955f - size;
+    const float x = std::clamp(x0 + g_right / 100, 0.f, 1.f - w), y = std::clamp(y0 - g_up / 100, 0.f, 1.f - size);  // never off the screen
     const auto around = [&](float part, float radius, float* px, float* py) {
         const float a = (kStart + kSweep * part) * 0.01745329f;
         *px = x + w * (0.5f + radius * std::cos(a));
@@ -65,16 +67,22 @@ void start() {
     config::bind("speedometer.unit", &g_unit, 0, 1);
     config::bind("speedometer.place", &g_place, 0, 2);
     config::bind("speedometer.size", &g_size, 0, 2);
+    config::bind("speedometer.right", &g_right, -100, 100);
+    config::bind("speedometer.up", &g_up, -100, 100);
 }
 
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Speedometer";
+    s_page.news = {"speedo_move"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("Speedometer", &g_on, "A dial with your speed while you drive, fly or sail.");
         p.choice("Unit", &g_unit, kUnits, "Miles or kilometres an hour.");
         p.choice("Place", &g_place, kPlaces, "Where it is on the screen.");
         p.choice("Size", &g_size, kSizes, "How large the dial is.");
+        p.number("Move Right", &g_right, -100.f, 100.f, 1.f, "%.0f%%", "Moves it sideways from its place, out of the way of the game's choices. Below 0 is to the left.").fresh = "speedo_move";
+        p.number("Move Up", &g_up, -100.f, 100.f, 1.f, "%.0f%%", "Moves it up from its place. Below 0 is down.").fresh = "speedo_move";
+        p.button("Back In Its Place", "Undoes the moving.", [] { g_right = g_up = 0; say("The speedometer is back in its place"); });
         p.button("Reset Peak", "Your highest speed in this vehicle starts again.", [] { g_peak = g_speed; }).value = [] {
             return format("%.0f %s", g_peak * kPerMetre[g_unit], kUnits[size_t(g_unit)].c_str());
         };
