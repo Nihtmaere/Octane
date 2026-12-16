@@ -88,6 +88,8 @@ void wipe(double now);          // at the end of every frame
 }  // namespace hud
 
 namespace game {
+constexpr uint32_t kLeads[2] = {0x072B3FF4, 0xD058819F};  // Jason and Lucia, as the game numbers its characters
+int lead();                     // who you play: 0 Jason, 1 Lucia, -1 neither
 Ped me();
 Vehicle myVehicle();            // none when on foot
 Vehicle driving();              // the one you drive: none as a passenger

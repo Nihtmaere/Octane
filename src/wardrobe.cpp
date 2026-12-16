@@ -132,6 +132,8 @@ std::string nameOf(uint32_t item) {
     return s ? s->name : std::string("Unnamed piece");
 }
 
+bool asJason() { return game::lead() != 1; }
+
 // The styles of one body, with the pieces the game has for it. Worked out once for each.
 const std::vector<Style>& stylesFor(bool man) {
     static std::vector<Style> s_for[2];
@@ -143,7 +145,7 @@ const std::vector<Style>& stylesFor(bool man) {
             Style mine{s.name, s.kind, {}};
             for (const Piece& p : s.pieces) {
                 look::Key k;
-                if ((p.body == 'a' || p.body == (man ? 'm' : 'f')) && look::key(p.id, 0, man, &k)) mine.pieces.push_back(p);
+                if ((p.body == 'a' || p.body == (man ? 'm' : 'f')) && look::key(p.id, 0, &k)) mine.pieces.push_back(p);
             }
             n += int(mine.pieces.size());
             if (!mine.pieces.empty()) s_for[man].push_back(mine);
@@ -228,7 +230,7 @@ Ids change(const Ped& me, const std::vector<look::Key>& keys, const Ids& clears)
     if (!keys.empty() && missing.size() == keys.size())
         for (const look::Worn& w : before) {
             look::Key k;
-            if (has(off, w.category) && look::key(w.item, w.pack, look::male(me), &k)) look::putOn(me, k);
+            if (has(off, w.category) && look::key(w.item, w.pack, &k)) look::putOn(me, k);
         }
     note(format("wardrobe: %d pieces, %d categories cleared, %d not on", int(keys.size()), int(off.size()), int(missing.size())));
     return missing;
@@ -237,15 +239,15 @@ Ids change(const Ped& me, const std::vector<look::Key>& keys, const Ids& clears)
 void remember(const Ped& me) {
     if (g_ped == me && !g_before.pieces.empty()) return;
     g_ped = me;
-    g_before = clothesOf(look::on(me), look::male(me));
+    g_before = clothesOf(look::on(me), asJason());
 }
 
 void putOn(uint32_t item) {
     const Ped me = game::me();
     const Style* style = styleOf(item);
-    const bool man = look::male(me);
+    const bool man = asJason();
     std::vector<look::Key> keys(1);
-    if (!style || !look::key(item, 0, man, &keys[0])) return say("There is none for this body");
+    if (!style || !look::key(item, 0, &keys[0])) return say("There is none for this body");
     const Kind& kind = kKinds[style->kind];
     const std::vector<look::Worn> before = look::on(me);
     if (before.empty()) return say("What you wear can't be told right now");
@@ -258,7 +260,7 @@ void putOn(uint32_t item) {
     const auto cover = [&](const char* by, const char* clearedWith, uint32_t plain) {
         look::Key k;
         const bool itself = has(clears, joaat(clearedWith));  // a piece that clears the place covers it
-        if (!itself && covered(before, by) && !covered(stays, by) && look::key(plain, 0, man, &k)) keys.push_back(k);
+        if (!itself && covered(before, by) && !covered(stays, by) && look::key(plain, 0, &k)) keys.push_back(k);
     };
     cover(COVERS_TOP, "tshirts", kPlainTop[man]);
     cover(COVERS_LEGS, "pants", kPlainPants[man]);
@@ -290,7 +292,7 @@ void takeOff(uint32_t item) {
 // Every piece of clothing as in the outfit: what isn't in it comes off.
 void wear(const Outfit& o) {
     const Ped me = game::me();
-    const bool man = look::male(me);
+    const bool man = asJason();
     if (man != o.man) return say(o.man ? "That outfit is for Jason" : "That outfit is for Lucia");
     const std::vector<look::Worn> before = look::on(me);
     if (before.empty()) return say("What you wear can't be told right now");
@@ -305,7 +307,7 @@ void wear(const Outfit& o) {
     for (const auto& p : o.pieces) {
         const bool there = std::any_of(before.begin(), before.end(), [&](const look::Worn& w) { return w.item == p.first && !has(clears, w.category); });
         look::Key k;
-        if (!there && look::key(p.first, p.second, man, &k)) keys.push_back(k);
+        if (!there && look::key(p.first, p.second, &k)) keys.push_back(k);
     }
     if (keys.empty() && clears.empty()) return say("You have that on already");
     const Ids never = fetch(keys);
@@ -371,7 +373,7 @@ std::string uniqueName(const std::string& base, int but = -1) {
 void save() {
     if (g_saved.size() >= kMost) return say(format("There are %d outfits already: delete one first", int(kMost)));
     const Ped me = game::me();
-    Outfit o = clothesOf(look::on(me), look::male(me));
+    Outfit o = clothesOf(look::on(me), asJason());
     if (o.pieces.empty()) return say("What you wear can't be told right now");
     o.name = uniqueName("Outfit");
     g_saved.push_back(o);
@@ -382,7 +384,7 @@ void save() {
 void update() {
     if (!valid(g_shown)) return;
     const Ped me = game::me();
-    const Outfit now = clothesOf(look::on(me), look::male(me));
+    const Outfit now = clothesOf(look::on(me), asJason());
     if (now.pieces.empty()) return say("What you wear can't be told right now");
     if (!sure("Press again to replace what was saved")) return;
     Outfit& o = g_saved[size_t(g_shown)];
@@ -417,7 +419,7 @@ std::string helpFor(const Kind& k) {
 }
 
 void styleRow(menu::Page& p, int at) {
-    const Style& s = stylesFor(look::male(game::me()))[size_t(at)];
+    const Style& s = stylesFor(asJason())[size_t(at)];
     if (s.pieces.size() == 1) {
         p.button(s.name, helpFor(kKinds[s.kind]), [id = s.pieces[0].id] { pickPiece(id); }).value = onOr(s.pieces[0].id, "");
         return;
@@ -425,7 +427,7 @@ void styleRow(menu::Page& p, int at) {
     menu::Row& r = p.open(s.name, &g_stylePage, "Comes in more than one color.");
     r.pick = [at] {
         g_style = at;
-        g_stylePage.title = stylesFor(look::male(game::me()))[size_t(at)].name;
+        g_stylePage.title = stylesFor(asJason())[size_t(at)].name;
         g_stylePage.cursor = 0;
     };
     Ids ids;
@@ -437,7 +439,7 @@ void styleRow(menu::Page& p, int at) {
 }
 
 void fillStyle(menu::Page& p) {
-    const auto& all = stylesFor(look::male(game::me()));
+    const auto& all = stylesFor(asJason());
     if (size_t(g_style) >= all.size()) return;
     const Style& s = all[size_t(g_style)];
     for (size_t i = 0; i < s.pieces.size(); ++i)
@@ -446,12 +448,12 @@ void fillStyle(menu::Page& p) {
 }
 
 void fillKind(menu::Page& p) {
-    const auto& all = stylesFor(look::male(game::me()));
+    const auto& all = stylesFor(asJason());
     for (int i = 0; i < int(all.size()); ++i) if (all[size_t(i)].kind == g_kind) styleRow(p, i);
 }
 
 void fillSearch(menu::Page& p, menu::Finder& find) {
-    const auto& all = stylesFor(look::male(game::me()));
+    const auto& all = stylesFor(asJason());
     std::vector<menu::Found> names;
     for (const Style& s : all) names.push_back({s.name.c_str(), kKinds[s.kind].name});
     std::vector<int> hits = find.fill(p, names, "piece");
@@ -540,7 +542,7 @@ menu::Page* page() {
     s_outfits.fill = fillOutfits;
     static const auto kinds = [](menu::Page& p, Group group) {
         int count[kKindCount] = {};
-        for (const Style& s : stylesFor(look::male(game::me()))) count[s.kind] += int(s.pieces.size());
+        for (const Style& s : stylesFor(asJason())) count[s.kind] += int(s.pieces.size());
         for (int i = 0; i < kKindCount; ++i) {
             if (kKinds[i].group != group || !count[i]) continue;
             menu::Row& r = p.open(kKinds[i].name, &s_kind, "");

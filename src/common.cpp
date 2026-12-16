@@ -271,6 +271,10 @@ void write(const std::string& text, float x, float middle, float size, uint32_t 
 
 namespace game {
 
+int lead() {
+    const uint32_t who = uint32_t(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX()));
+    return who == kLeads[0] ? 0 : who == kLeads[1] ? 1 : -1;
+}
 Ped me() { return PLAYER::PLAYER_PED_ID(); }
 Vehicle myVehicle() { return PED::GET_VEHICLE_PED_IS_USING(me(), FALSE); }
 Vehicle driving() {

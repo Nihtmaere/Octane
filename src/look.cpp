@@ -13,7 +13,7 @@
 
 #ifdef OCTANE_TEST
 std::vector<look::Worn> testLook();               // the test's stand-ins
-bool testHasKey(uint32_t item, bool male);
+bool testHasKey(uint32_t item);
 bool testLoaded(uint32_t item);
 void testLoad(uint32_t item);
 void testClear(const std::vector<uint32_t>& categories);
@@ -25,7 +25,7 @@ bool putOn(const Ped& ped, const Key& key) {
     uint64_t low = 0;
     uint32_t high = 0;
     std::memcpy(&low, &key, 8);
-    std::memcpy(&high, &key.body, 4);
+    std::memcpy(&high, &key.list, 4);
     return vh::invoke<BOOL>(0x33E80177B03DA5B6ull, ped, low, high, TRUE) != FALSE;
 }
 void takeOff(const Ped& ped, uint32_t item) { vh::invoke<uint64_t>(0xD91AA37E72B91618ull, ped, item); }
@@ -34,10 +34,9 @@ void takeOff(const Ped& ped, uint32_t item) { vh::invoke<uint64_t>(0xD91AA37E72B
 
 bool ready() { return true; }
 std::vector<Worn> on(const Ped&) { return testLook(); }
-bool male(const Ped&) { return true; }
-bool key(uint32_t item, uint32_t pack, bool man, Key* out) {
-    *out = {item, pack, uint8_t(man ? 0x11 : 0x01), 0, 0x0F, 0xFF};
-    return testHasKey(item, man);
+bool key(uint32_t item, uint32_t pack, Key* out) {
+    *out = {item, pack, 0x01, 0, 0x0F, 0xFF};
+    return testHasKey(item);
 }
 bool loaded(const Key& key) { return testLoaded(key.item); }
 void load(const Key& key) { testLoad(key.item); }
@@ -113,16 +112,11 @@ std::vector<Worn> on(const Ped& ped) {
     return out;
 }
 
-bool male(const Ped& ped) {  // as the game tells it where it dresses people
-    const uint64_t p = person(ped), model = p ? peek<uint64_t>(p + 0x20) : 0;
-    const uint32_t kind = model ? peek<uint32_t>(model + 0x264) : 0;
-    return kind != 0 && kind != 0xF6A70676;
-}
-
-bool key(uint32_t item, uint32_t pack, bool man, Key* out) {
+bool key(uint32_t item, uint32_t pack, Key* out) {
     if (!ready()) return false;
     alignas(16) uint8_t made[16] = {};
-    reinterpret_cast<void (*)(void*, uint32_t, uint32_t, uint32_t)>(base() + kKey)(made, item, man ? 1 : 0, pack);
+    // List 0 has the pieces of men and women alike, and list 1 none of them.
+    reinterpret_cast<void (*)(void*, uint32_t, uint32_t, uint32_t)>(base() + kKey)(made, item, 0, pack);
     std::memcpy(out, made, sizeof *out);
     out->detail = 0x0F;  // near and far, as the game asks for
     return out->item == item;

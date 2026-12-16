@@ -34,7 +34,7 @@ const char* const kSkillNames[kSkills] = {"Strength", "Cardio", "Focus"};
 const char* const kLower[kSkills] = {"strength", "cardio", "focus"};
 const char* const kWho[2] = {"Jason", "Lucia"};
 const char* const kKey[2] = {"jason", "lucia"};
-constexpr uint32_t kCharacter[2] = {0x072B3FF4, 0xD058819F};
+using game::kLeads;
 constexpr uint32_t kScope[2] = {0x25350E5C, 0xB3634B85};
 constexpr uint32_t kStatLevel = 0x29BF0DEE, kStatSkill[kSkills] = {0xBA36579A, 0x151FA137, 0xE391E9E5};
 constexpr int kTopRegular = 3;  // the highest regular level (index); Lucia's strength has one more, her special body
@@ -137,16 +137,16 @@ bool resolve(const Binding& b, int who, Record* r, uint64_t* at) {
     uint8_t owner[0x58];
     uint64_t physique = 0;
     if (!b.map || !load(b.map, &h) || h.type != g_arena.type || h.stride != sizeof(Entry) || b.slot >= h.capacity ||
-        h.capacity > 256 || !load(b.map + sizeof h + b.slot * sizeof e, &e) || e.key != kCharacter[who] || !load(e.owner, &owner))
+        h.capacity > 256 || !load(b.map + sizeof h + b.slot * sizeof e, &e) || e.key != kLeads[who] || !load(e.owner, &owner))
         return false;
     uint32_t key, index, scope;
     std::memcpy(&key, owner + 0x0C, 4);
     std::memcpy(&index, owner + 0x10, 4);
     std::memcpy(&scope, owner + 0x14, 4);
     std::memcpy(&physique, owner + 0x50, 8);
-    if (key != kCharacter[who] || index != uint32_t(who) || scope != kScope[who] || !load(physique + 8, r)) return false;
+    if (key != kLeads[who] || index != uint32_t(who) || scope != kScope[who] || !load(physique + 8, r)) return false;
     *at = physique + 8;
-    return r->character == kCharacter[who] && fits(who, kStrength, r->strength) && fits(who, kCardio, r->cardio) &&
+    return r->character == kLeads[who] && fits(who, kStrength, r->strength) && fits(who, kCardio, r->cardio) &&
            r->weight >= 0 && r->weight <= 3 && r->body >= 0 && r->body <= 4 * highest(who, kStrength) + 3 && r->focusLevel >= 0 &&
            r->focusLevel <= kTopRegular && r->focusPoints >= 0;
 }
@@ -158,7 +158,7 @@ void lookAtMap(uint64_t at) {
     for (uint32_t i = 0; i < h.capacity; ++i) {
         Entry e;
         if (!load(at + sizeof h + i * sizeof e, &e)) return;
-        const int who = e.key == kCharacter[0] ? 0 : e.key == kCharacter[1] ? 1 : -1;
+        const int who = e.key == kLeads[0] ? 0 : e.key == kLeads[1] ? 1 : -1;
         Record r;
         uint64_t field = 0, before = 0;
         if (who < 0 || !resolve({at, i}, who, &r, &field)) continue;
@@ -222,7 +222,7 @@ bool get(int who, Skill s, Value* v) {
 // ---- what goes with a level -----------------------------------------------------------------------------------------------------
 int characterId(int who) {
     if (!nativeExists(kCharId) || !nativeExists(kAttrGet) || !nativeExists(kAttrSet)) return -1;
-    const int id = vh::invoke<int>(kCharId, kCharacter[who]);
+    const int id = vh::invoke<int>(kCharId, kLeads[who]);
     return id < 0 ? -1 : id;
 }
 int attribute(int id, int which) { return vh::invoke<int>(kAttrGet, id, which); }
@@ -230,7 +230,7 @@ int attribute(int id, int which) { return vh::invoke<int>(kAttrGet, id, which); 
 // On the lead, and on the ped too if you play them: a ped reads its lead's attributes only when it is made.
 void setAttribute(int who, int id, int which, int rank) {
     if (attribute(id, which) != rank) vh::invoke<void>(kAttrSet, id, which, rank);
-    if (uint32_t(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX())) != kCharacter[who]) return;
+    if (game::lead() != who) return;
     const Ped me = game::me();
     if (me.valid() && ATTRIBUTE::GET_ATTRIBUTE_RANK(me, which) != rank) ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(me, which, rank);
 }

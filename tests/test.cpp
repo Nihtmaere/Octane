@@ -28,6 +28,7 @@ namespace body {
 constexpr uint32_t kHair = 0x900, kTee = 0x101, kPants = 0x201, kShoes = 0x301;
 std::vector<look::Worn> g_on = {{kHair, joaat("hair"), 0}, {kTee, joaat("tshirts"), 7}, {kPants, joaat("pants"), 0}, {kShoes, joaat("shoes"), 0}};
 std::map<uint32_t, double> g_loading;
+bool g_lucia = false;  // who you play
 uint32_t g_stuck = 0;  // an item that loads, but doesn't go on
 uint32_t place(uint32_t item) {
     switch (item) {
@@ -48,7 +49,7 @@ void off(uint32_t item) {
 }
 }  // namespace body
 std::vector<look::Worn> testLook() { return body::g_on; }
-bool testHasKey(uint32_t item, bool) { return item != 0x103; }
+bool testHasKey(uint32_t item) { return item != 0x103; }
 bool testLoaded(uint32_t item) { return body::g_loading.count(item) && g_testClock > body::g_loading[item] + 0.3; }
 void testLoad(uint32_t item) { if (item != 0x104) body::g_loading.emplace(item, g_testClock); }
 void testClear(const std::vector<uint32_t>& categories) {
@@ -359,7 +360,7 @@ void stubs() {
     n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
     n[0x33E80177B03DA5B6ull] = [](const Cells& a, uint64_t* r) {  // a piece of clothing: person, item and pack, the rest of its key
         const uint32_t item = uint32_t(a[2]);
-        r[0] = testLoaded(item) && a[3] == 0xFF0F0011 && a[4] == 1;
+        r[0] = testLoaded(item) && a[3] == 0xFF0F0001 && a[4] == 1;
         if (r[0] && item != body::g_stuck) body::g_on.push_back({item, body::place(item), uint32_t(a[2] >> 32)});
     };
     n[0xD91AA37E72B91618ull] = [](const Cells& a, uint64_t*) { body::off(uint32_t(a[2])); };
@@ -395,7 +396,7 @@ void stubs() {
     n[0x0CDE8ACB5D22736Dull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[0]) == 0x072B3FF4 ? 1 : uint32_t(a[0]) == 0xD058819F ? 2 : uint64_t(-1); };
     n[0x5BEA2E0B99571F5Aull] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(fake::g_attr[int(a[0])][int(a[1])]); };
     n[0xC9441974E6FA0BD7ull] = [](const Cells& a, uint64_t*) { fake::g_attr[int(a[0])][int(a[1])] = int(a[2]); };
-    n[0x6BB683FC651CCE47ull] = [](const Cells&, uint64_t* r) { r[0] = 0x072B3FF4; };
+    n[0x6BB683FC651CCE47ull] = [](const Cells&, uint64_t* r) { r[0] = body::g_lucia ? 0xD058819F : 0x072B3FF4; };
     n[0xD6FBF21F5B371DC1ull] = [](const Cells& a, uint64_t* r) { r[0] = uint64_t(fake::g_pedAttr[int(a[2])]); };
     n[0xA2B82B1AA25ED1FDull] = [](const Cells& a, uint64_t*) { fake::g_pedAttr[int(a[2])] = int(a[3]); };
     n[0xE368BC003B701E68ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
@@ -1234,6 +1235,16 @@ int main(int argc, char** argv) {
     check(wears(0x202), "black jeans");
     tap(VK_BACK); tap(VK_BACK); pick("My Own Clothes"); frames(120);
     check(wears(body::kPants) && !wears(0x202) && said("Your own clothes are on"), "My Own Clothes: what was on before the first change");
+    pick("My Outfits"); pick("Save What I Wear");
+    body::g_lucia = true;
+    pick("Save What I Wear");
+    check(outfits("Outfit|Jason|") && outfits("Outfit 2|Lucia|"), "an outfit is for the one you play");
+    pick("Outfit"); tap(VK_RETURN); frames(5);
+    check(said("That outfit is for Jason"), "and Lucia doesn't wear Jason's");
+    tap(VK_BACK); tap(VK_BACK); pick("T-Shirts & Tops");
+    check(drawn("Her Top") && !drawn("Plain T-Shirt"), "the styles for her body");
+    body::g_lucia = false;
+    tap(VK_BACK);
     tap(VK_BACK);
 
     const auto garage = [] {
