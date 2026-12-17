@@ -28,3 +28,30 @@ jobs:
         with:
           name: Octane
           path: dist
+
+  # A version without "-dev" gets a draft release with the download. A draft is only seen by the owner, and publishing it
+  # makes the tag. A version that is already published is left alone.
+  draft:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Octane
+          path: dist
+      - name: Draft the release
+        run: |
+          version=$(sed -n 's/.*OCTANE_VERSION "\(.*\)".*/\1/p' src/version.h)
+          case "$version" in "") echo "no version in src/version.h"; exit 1;; *-dev) echo "no release for $version"; exit 0;; esac
+          state=$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then echo "v$version is already published"; exit 0; fi
+          if [ "$state" = true ]; then gh release delete "v$version" --yes; fi
+          (cd dist && zip -qr "../Octane-$version.zip" .)
+          gh release create "v$version" "Octane-$version.zip" --draft --target "$GITHUB_SHA" \
+            --title "Octane $version" --notes-file "release/$version.md"

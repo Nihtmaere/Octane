@@ -6,7 +6,9 @@
 # Octane
 
 A trainer for GTA VI story mode (build 1.0.2.1), on [ViceHook](https://github.com/0x000NULL/vicehook). Version 2 is written from
-scratch and still in development.
+scratch. It has only been tried on jaxe so far.
+
+**[Download the latest version](https://github.com/Nihtmaere/Octane/releases/latest)**
 
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
