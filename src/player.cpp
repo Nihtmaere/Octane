@@ -35,6 +35,15 @@ void heal() {
     say("Healed");
 }
 
+// Only what is on you now. Sweat is left alone: the game's call for it holds it at one level instead of wiping it off.
+void cleanUp() {
+    const Ped me = game::me();
+    PED::CLEAR_PED_BLOOD_DAMAGE(me);
+    PED::CLEAR_PED_ENV_DIRT(me);
+    PED::CLEAR_PED_WETNESS(me);
+    say("All clean");
+}
+
 // Clear Wanted Level: the stars, and what the police keep on you. CLEAR_PLAYER_WANTED_LEVEL alone drops the stars, but the
 // police still have the crime and come back. So these go too: your incident, your records with the law, the five kinds of
 // heat on you and on the vehicle you use (your outfit and looks among them), your criminal status, the chase difficulty and
@@ -166,10 +175,11 @@ menu::Page* page() {
         noclip::rows(p);
     };
     s_page.title = "Player";
-    s_page.news = {"focus", "regen", "training"};
+    s_page.news = {"focus", "regen", "training", "clean"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
+        p.button("Clean Up", "Takes the blood, dirt and water off you and your clothes.", cleanUp).fresh = "clean";
         p.toggle("Health Regen", &g_regen.on, "Your health comes back by itself, two seconds after you were last hurt: empty to full in about six seconds.").fresh = "regen";
         p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.").fresh = "focus";
         p.open("Wanted Level", &s_wanted, "The police and everyone else.");

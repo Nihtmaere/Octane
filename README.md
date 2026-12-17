@@ -10,14 +10,14 @@ scratch and still in development.
 
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
-- **Player:** god mode, heal, health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up), a full wallet, money for BuckMe
+- **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims
   and their colors, body parts, upgrades, interior, stickers, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Wardrobe:** every piece of clothing in the game by kind or by name, accessories, hairstyles, makeup and tattoos, put on at once, and outfits
   you save (`Octane\outfits.txt`). Jason and Lucia each have their own. The game dresses you its way again after a load and for some missions
 - **My Garage:** save the vehicle you're in with every part on it, name it, and spawn it again any time (`Octane\garage.txt`)
-- **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
+- **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)

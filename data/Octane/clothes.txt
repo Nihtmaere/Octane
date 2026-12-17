@@ -1,5 +1,6 @@
 # Octane - the clothes and looks of Jason and Lucia in game build 1.0.2.1, with the names the game gives them.
-# From Kerosene's wardrobe catalog (MIT). C: a kind. S: a style of it. Then its pieces: item|m, f or a for any body|color
+# From Kerosene's wardrobe catalog (MIT), with the gloves of passers-by from its list of their clothes, and Billy's Heist Gloves, found by Nihtmaere.
+# C: a kind. S: a style of it. Then its pieces: item|m, f or a for any body|color
 
 C|T-Shirts & Tops
 S|247 Big Chug T-Shirt
@@ -6264,6 +6265,61 @@ S|Signet Ring
 476DA3C3|m|Gold
 38B3064E|m|Silver
 C|Gloves
+S|Billy's Heist Gloves
+BE0CA13F|m|Black
+CFEC6B4A|f|Black
+S|Casual Gloves
+25271890|m|
+7A5B5BCB|f|
+5CE03862|f|
+S|Casual Gloves 2
+90BBFCD1|m|
+S|Chemical Gloves
+1CDA9943|m|
+C83F0AD1|f|
+S|Disposable Gloves
+1BDC3D3B|m|
+9FB60164|f|
+S|Heat-Resistant Gloves
+BCD4CB40|m|
+2DEB206B|f|
+S|Novelty Gloves
+31E1A092|m|
+B9936C3B|m|
+13CD142B|f|
+F32E5621|f|
+S|Novelty Gloves 2
+9665A5E0|m|
+BC12DBD9|m|
+S|Novelty Gloves 3
+6D5688A9|m|
+869B064B|m|
+S|Sports Gloves
+B9E54634|m|
+DFCF79F6|f|
+S|Sports Gloves 2
+C38A5104|m|
+CE56A329|f|
+S|Sports Gloves 3
+250F36F7|m|
+3C8B930D|m|
+S|Tactical Gloves
+6798C8E9|m|
+14AB9757|f|
+S|Tactical Gloves 2
+09C7E16E|m|
+22ED33DA|f|
+S|Work Gloves
+3DF997D0|m|
+76F2EC5F|f|
+S|Work Gloves 2
+A89263D4|f|
+S|Work Gloves 3
+DC0F835F|f|
+S|Wrap Gloves
+2CAFC041|m|
+156E89BD|f|
+9B5CE494|f|
 S|Mayhem Racing Gloves
 51A1206F|f|Black Skull Print & Orange
 D63D6549|m|Black Skull Print & Orange

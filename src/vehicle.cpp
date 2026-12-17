@@ -39,12 +39,24 @@ Vehicle mine() {
     return v;
 }
 
+// Dust and mud, inside too, and then the marks left on it, such as blood.
+void clean(const Vehicle& v) {
+    vh::invoke<void>(0x64F3F1110638A77Eull, v);  // _RESET_ALL_VEHICLE_DIRT
+    GRAPHICS::WASH_DECALS_FROM_VEHICLE(v, 1.f);
+}
+void wash() {
+    const Vehicle v = mine();
+    if (!v.valid()) return;
+    clean(v);
+    say("Washed");
+}
+
 void repair() {
     const Vehicle v = mine();
     if (!v.valid()) return;
     VEHICLE::SET_VEHICLE_FIXED(v);
     if (v == g_protected) g_best = healthOf(v);
-    VEHICLE::SET_VEHICLE_DIRT_LEVEL(v, 0.f);
+    clean(v);
     say("Repaired");
 }
 
@@ -245,9 +257,10 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move"};
+    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move", "wash"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
+        p.button("Wash", "Cleans it inside and out: dust, mud and blood. Damage stays.", wash).fresh = "wash";
         p.button("Flip Upright", "Puts it back on its wheels.", flip);
         p.toggle("Unbreakable", &g_unbreakable.on, "Any vehicle you drive takes no damage. It stays protected until you get in another one.");
         p.toggle("Auto Repair", &g_autoRepair.on, "The vehicle you're in fixes itself as soon as it is damaged or a tyre bursts, and when you get in.").fresh = "autorepair";

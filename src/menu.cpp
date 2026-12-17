@@ -300,6 +300,8 @@ void draw() {
         if (row.value) {
             const std::string v = row.value();
             drawText((here && row.turn && !row.star ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
+        } else if (isFresh(row.fresh)) {
+            dot(right, y);
         }
         y += kRowH;
     }

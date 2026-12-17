@@ -189,7 +189,7 @@ std::vector<uint64_t> g_spawned;  // model keys
 int g_removed = 0;
 Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
-int g_fixed = 0, g_maxStars = 5;
+int g_fixed = 0, g_washed = 0, g_cleaned = 0, g_maxStars = 5;
 float g_carSpeed = 0;
 int g_clock = 5000, g_marks = 0;     // the game's clock in milliseconds; markers on the map
 float g_held0 = 1;   // g_held0: the last speed the car was set to
@@ -274,6 +274,11 @@ void stubs() {
     n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
     n[0x158C3F087DC97878ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myHealth); };
     n[0x92E8F3C3EA28A89Full] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myMost); };
+    n[0x5A5BA7E8701DD98Aull] = [](const Cells&, uint64_t*) { g_cleaned |= 1; };
+    n[0x597BAD5A9A7A26AAull] = [](const Cells&, uint64_t*) { g_cleaned |= 2; };
+    n[0x255BC181638DF889ull] = [](const Cells&, uint64_t*) { g_cleaned |= 4; };
+    n[0x64F3F1110638A77Eull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar) g_washed |= 1; };
+    n[0x4DBA312A4981EA48ull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar && arg<float>(a, 2) == 1.f) g_washed |= 2; };
     n[0x742054EA53D89812ull] = [](const Cells& a, uint64_t*) { g_myHealth = int(a[2]); };
     n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]); };
     n[0xECE1B51627A201A3ull] = [](const Cells&, uint64_t*) { ++g_persistCleared; };
@@ -836,15 +841,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 3, "a dot on each new feature");
+    check(dots() == 4, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(here() == "Health Regen" && dots() == 3, "also while you are on it");
+    check(here() == "Clean Up" && dots() == 4, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
-    check(dots() == 2, "not after that: only the ones not seen yet");
+    check(dots() == 3, "not after that: only the ones not seen yet");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -859,6 +864,8 @@ int main(int argc, char** argv) {
     tap(VK_DOWN); tap(VK_UP);
     check(help("Space up") && !help("RT up"), "or keys");
     tap(VK_GAMEPAD_B);
+    pick("Clean Up");
+    check(g_cleaned == 7 && said("All clean"), "Clean Up: blood, dirt and water");
     on("God Mode"); tap(VK_GAMEPAD_DPAD_DOWN);
     g_padOn = true;
     tap(VK_GAMEPAD_DPAD_UP);
@@ -1314,7 +1321,10 @@ int main(int argc, char** argv) {
     check(said("Get in a vehicle first") && g_fixed == 0, "Repair on foot only says so");
     g_inCar = true;
     tap(VK_RETURN);
-    check(g_fixed == 1, "Repair in a car");
+    check(g_fixed == 1 && g_washed == 3, "Repair in a car, which comes out clean");
+    g_washed = 0;
+    pick("Wash");
+    check(g_washed == 3 && g_fixed == 1 && said("Washed"), "Wash: the dirt and the marks, without a repair");
     pick("Unbreakable"); frames(40);
     check(g_godCar && g_carProofs == 0x1FF, "Unbreakable protects the car");
     g_health[0] = -0.2f; g_health[1] = 0.3f; frames(1);
@@ -1723,7 +1733,7 @@ int main(int argc, char** argv) {
         const std::string now = settings();
         check(said("Every option is back to its default") && now.find("story.lock_jason=0") != std::string::npos &&
               now.find("story.lock_relationship=0") != std::string::npos && now.find("menu.key=123") != std::string::npos &&
-              now.find("menu.seen=regen,") != std::string::npos, "then every option is back, but what you've seen stays");
+              now.find("menu.seen=clean,regen,") != std::string::npos, "then every option is back, but what you've seen stays");
     }
 
     check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");
