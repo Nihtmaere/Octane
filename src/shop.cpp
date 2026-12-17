@@ -29,8 +29,9 @@ const char* const kTitles[kSections] = {"Paint", "Lights & Glass", "Body", "Whee
 //   Fits     what the game says fits this vehicle
 //   Presets  a fixed list of parts that stand for others: the vehicle's own list never shows them
 //   Parts    a fixed list of parts that go on as they are
-//   Colors   the same, as a palette: `layers` are lists in the same order, put on together
+//   Colors   the same, as a palette: `layers` are lists in the same order, put on together, each with its second color
 //   Neon     kNeons, all sides or one
+constexpr uint32_t kNoLivery = 0;  // the choice that takes every livery off
 constexpr uint32_t kTracker = 0x8C570222, kLivery = 0x805D8F10, kNeonKit = 0xCD9DE464;
 enum class From { Fits, Presets, Parts, Colors, Neon };
 struct Choice {
@@ -42,14 +43,20 @@ struct Choice {
     int count = 0;
     std::array<const uint32_t*, 3> layers = {};
     int side = 0;  // of the neon: 1 front, 2 back, 3 sides, 0 all of them
+    std::array<const uint32_t*, 3> glow = {};  // the second color of each layer
+    int glows = 0;
+    const int16_t* pairs = nullptr;            // its place in `glow` for each color
 };
 #define LIST(a) a, int(sizeof a / sizeof *a), {}, 0
 #define COLORS(a, ...) From::Colors, nullptr, int(sizeof a / sizeof *a), {a, __VA_ARGS__}, 0
+#define GLOW(pairs, a, ...) {a, __VA_ARGS__}, int(sizeof a / sizeof *a), pairs
+static_assert(sizeof kPaintPairs / sizeof *kPaintPairs == sizeof kMainColors / sizeof *kMainColors);
+static_assert(sizeof kRimPairs / sizeof *kRimPairs == sizeof kRimColors1 / sizeof *kRimColors1);
 #define NEON(side) From::Neon, nullptr, int(sizeof kNeons / sizeof *kNeons), {}, side
 const Choice kChoices[] = {
-    {kPaintWork, "Main Color", 0xFDB508CB, COLORS(kMainColors, nullptr, nullptr)},
-    {kPaintWork, "Second Color", 0x96853611, COLORS(kSecondColors, nullptr, nullptr)},
-    {kPaintWork, "Third Color", 0x5A3D8325, COLORS(kThirdColors, nullptr, nullptr)},
+    {kPaintWork, "Main Color", 0xFDB508CB, COLORS(kMainColors, nullptr, nullptr), GLOW(kPaintPairs, kPaintGlow1, nullptr, nullptr)},
+    {kPaintWork, "Second Color", 0x96853611, COLORS(kSecondColors, nullptr, nullptr), GLOW(kPaintPairs, kPaintGlow2, nullptr, nullptr)},
+    {kPaintWork, "Third Color", 0x5A3D8325, COLORS(kThirdColors, nullptr, nullptr), GLOW(kPaintPairs, kPaintGlow3, nullptr, nullptr)},
     {kPaintWork, "Finish", 0x1B060A0C, From::Presets, LIST(kFinishes)},
     {kPaintWork, "Livery", kLivery},
     {kPaintWork, "Bike Colors", 0x129C95B7},
@@ -90,7 +97,7 @@ const Choice kChoices[] = {
     {kBody, "Chassis", 0xA657751C},
     {kBody, "Styling", 0x11AF89BA},
     {kBody, "Trim", 0xD2D6ADDC},
-    {kWheels, "Rim Color", 0x8AC08784, COLORS(kRimColors1, kRimColors2, kRimColors3)},
+    {kWheels, "Rim Color", 0x8AC08784, COLORS(kRimColors1, kRimColors2, kRimColors3), GLOW(kRimPairs, kRimGlow1, kRimGlow2, kRimGlow3)},
     {kWheels, "Rim Finish", 0x69916BD7, From::Presets, LIST(kRimFinishes)},
     {kWheels, "Rim Colorway", 0xE3BFB1AC, From::Presets, LIST(kRimColorways)},
     {kWheels, "Rim Size", 0x39D5E253},
@@ -139,6 +146,7 @@ constexpr int kRimRow = kCount;  // its place in Car::changed
 struct Option {
     std::string name;
     Ids parts;
+    Ids glow;             // the second color of each, which not every vehicle has to take
     uint32_t before = 0;  // a part that has to go on first; what it brings may be replaced by `parts`
     int color = -1;       // 0xRRGGBB, if the game told
     int family = 0;       // of the color
@@ -152,6 +160,7 @@ struct Car {
     Ids own;                     // the parts its model's own versions come with, from parts.txt
     std::map<int, Change> changed;
     std::map<int, Ids> fits;     // what the game says goes on it, asked once
+    Ids liveries;                // every livery the game knows for it, not just the model's own
     Ids live;                    // the parts on it now, read once a frame
     double liveAt = -1;
 };
@@ -249,7 +258,9 @@ Car* carOf(const Vehicle& v) {
         if (kChoices[i].slot == kLivery) {  // the game puts every livery on every vehicle: only the model's own are offered
             const Ids& own = c.own;
             counts += format(" %d liveries in all,", int(fits.size()));
+            c.liveries = fits;
             fits.erase(std::remove_if(fits.begin(), fits.end(), [&](uint32_t id) { return !has(own, id); }), fits.end());
+            if (std::any_of(c.original.begin(), c.original.end(), [&](uint32_t id) { return has(c.liveries, id); })) fits.push_back(kNoLivery);
         }
         if (!c.fits[i].empty()) counts += format(" %s %d,", kChoices[i].name, int(c.fits[i].size()));
     }
@@ -301,15 +312,32 @@ int colorOf(uint32_t part) {
     return told ? int((r & 255) << 16 | (g & 255) << 8 | (b & 255)) : -1;
 }
 
+int apart(int a, int b) {  // how different two colors are
+    int sum = 0;
+    for (int shift = 0; shift <= 16; shift += 8) sum += ((a >> shift & 255) - (b >> shift & 255)) * ((a >> shift & 255) - (b >> shift & 255));
+    return sum;
+}
+
 std::vector<Option> paletteOf(const Choice& c) {
     std::vector<Option> out;
     std::vector<float> light;
-    int told = 0;
+    int told = 0, guessed = 0;
+    std::vector<int> glows;
+    for (int i = 0; i < c.glows; ++i) glows.push_back(colorOf(c.glow[0][i]));
     for (int i = 0; i < c.count; ++i) {
         Option o;
         for (const uint32_t* layer : c.layers) if (layer) o.parts.push_back(layer[i]);
         o.color = colorOf(o.parts[0]);
         told += o.color >= 0;
+        if (c.pairs) {
+            int pair = c.pairs[i];
+            if (pair < 0 && o.color >= 0) {
+                for (int k = 0; k < c.glows; ++k)
+                    if (glows[size_t(k)] >= 0 && (pair < 0 || apart(glows[size_t(k)], o.color) < apart(glows[size_t(pair)], o.color))) pair = k;
+                ++guessed;
+            }
+            if (pair >= 0) for (const uint32_t* layer : c.glow) if (layer) o.glow.push_back(layer[pair]);
+        }
         const Tone tone = o.color >= 0 ? toneOf(o.color) : Tone{kNoColor, "Color", float(i)};
         o.name = tone.name;
         o.family = tone.family;
@@ -328,7 +356,7 @@ std::vector<Option> paletteOf(const Choice& c) {
         if (const int n = ++used[o.name]; n > 1) o.name += format(" %d", n);  // the darkest of a name first
         sorted.push_back(o);
     }
-    note(format("shop: %s: the game told the color of %d of %d", c.name, told, c.count));
+    note(format("shop: %s: the game told the color of %d of %d, the nearest second color for %d", c.name, told, c.count, guessed));
     return sorted;
 }
 
@@ -376,6 +404,7 @@ std::string nameOf(Car& c, int row, int i) {
     if (i < 0 || i >= countOf(c, row)) return "Stock";
     if (fixed(row)) return optionsOf(row)[size_t(i)].name;
     const uint32_t id = c.fits[row][size_t(i)];
+    if (id == kNoLivery) return "None";
     for (const Part& p : kNamed) if (p.id == id) return p.name;
     const auto it = book().names.find(id);
     return it != book().names.end() ? it->second : format("%d", i + 1);
@@ -390,6 +419,7 @@ const Ids& onNow(Car& c) {
 // the game's own shop.
 bool fitted(Car& c, const Ids& ids) {
     const Ids& on = onNow(c);
+    if (ids[0] == kNoLivery) return std::none_of(on.begin(), on.end(), [&](uint32_t id) { return has(c.liveries, id); });
     return std::all_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(on, id) && !(has(c.own, id) && has(c.original, id)); });
 }
 
@@ -410,9 +440,16 @@ void put(const Vehicle& v, const Ids& off, const Ids& on) {
     for (uint32_t id : on) hook::addPart(v, id);
 }
 
+std::string list(const char* sign, const Ids& ids) {  // for the log, when there are few
+    std::string out;
+    if (ids.size() <= 8) for (uint32_t id : ids) out += format("%s%08X", sign, id);
+    return out;
+}
+
 void fit(Car& c, int row, int i) {
     Change& ch = c.changed[row];
-    if (i == current(c, row)) return;
+    const Ids glow = i >= 0 && fixed(row) ? optionsOf(row)[size_t(i)].glow : Ids{};
+    if (i == current(c, row) && without(glow, onNow(c)).empty()) return;
     c.liveAt = -1;
     const Ids before = hook::parts(c.v);
     if (before.empty()) return say("This vehicle can't be changed");
@@ -432,11 +469,16 @@ void fit(Car& c, int row, int i) {
     const Ids ids = idsOf(c, row, i);
     if (const uint32_t first = fixed(row) ? optionsOf(row)[size_t(i)].before : 0) hook::addPart(c.v, first);
     bool taken = true;
-    for (uint32_t id : ids) taken = hook::addPart(c.v, id) && taken;
+    if (ids[0] == kNoLivery) {
+        for (uint32_t id : before) if (has(c.liveries, id)) hook::removePart(c.v, id);
+    } else {
+        for (uint32_t id : ids) taken = hook::addPart(c.v, id) && taken;
+        for (uint32_t id : glow) hook::addPart(c.v, id);
+    }
     const Ids after = hook::parts(c.v), came = without(after, before), went = without(before, after);
     note(format("shop: %s %s (%08X): %s, %d came, %d went", choice(row).name, nameOf(c, row, i).c_str(), ids[0], taken ? "taken" : "refused",
-                int(came.size()), int(went.size())));
-    const bool nothing = choice(row).from != From::Presets && came.empty() && std::none_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(before, id); });
+                int(came.size()), int(went.size())) + list(" +", came) + list(" -", went));
+    const bool nothing = ids[0] != kNoLivery && choice(row).from != From::Presets && came.empty() && std::none_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(before, id); });
     if (!taken || nothing) {
         put(c.v, came, went);
         return say(std::string(choice(row).name) + ": that one doesn't go on this vehicle");

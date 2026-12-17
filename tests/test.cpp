@@ -605,6 +605,8 @@ BOOL addVehiclePart(Vehicle v, uint32_t part) {
     if (part == 0xAA5F0C9F || part == 0x11106FD2) ++g_crashes;
     if (part == 13) return TRUE;
     const auto color = [](uint32_t p) { return p == 2 || std::find(std::begin(kMainColors), std::end(kMainColors), p) != std::end(kMainColors); };
+    const auto glow = [](uint32_t p) { return std::find(std::begin(kPaintGlow1), std::end(kPaintGlow1), p) != std::end(kPaintGlow1); };
+    if (glow(part)) g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), glow), g_parts.end());
     if (color(part)) g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), color), g_parts.end());  // one part in a slot
     if (hood(part)) for (uint32_t p : {1u, 11u, 12u}) removeVehiclePart(v, p);
     if (part == 0x7B31961F || part == 0xD3DC25EA) {  // a finish stands for two parts
@@ -1121,6 +1123,11 @@ int main(int argc, char** argv) {
     g_parts = {1, 2, 3, 0x8BC8BE8D};
     const auto sorted = [] { auto p = g_parts; std::sort(p.begin(), p.end()); return p; };
     using Ids = std::vector<uint32_t>;
+    const auto withGlow = [](Ids p) {  // and the second color that goes with the first base color
+        p.push_back(kPaintGlow1[kPaintPairs[0] < 0 ? 0 : kPaintPairs[0]]);
+        std::sort(p.begin(), p.end());
+        return p;
+    };
     pick("Mod Shop");
     check(drawn("Get in a vehicle first"), "the Mod Shop on foot");
     tap(VK_BACK);
@@ -1133,7 +1140,7 @@ int main(int argc, char** argv) {
     check(drawn("Twin Stripe") && drawn("2") && !drawn("3"), "only the model's own liveries, named where the game has a name");
     tap(VK_BACK); tap(VK_DOWN);
     tap(VK_RIGHT);
-    check(drawn("< Black >") && sorted() == Ids{1, 3, 0x8BC8BE8D, kMainColors[0]}, "Right: the first of the palette, the darkest black");
+    check(drawn("< Black >") && sorted() == withGlow(Ids{1, 3, 0x8BC8BE8D, kMainColors[0]}), "Right: the first of the palette, the darkest black");
     tap(VK_LEFT);
     check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D} && drawn("< Stock >"), "Left: its own color again");
     tap(VK_RETURN);
@@ -1143,7 +1150,7 @@ int main(int argc, char** argv) {
     check(drawn("HOME  >  MOD SHOP  >  PAINT  >  MAIN COLOR  >  RED") || drawn(">  MOD SHOP  >  PAINT  >  MAIN COLOR  >  RED") || drawn(">  PAINT  >  MAIN COLOR  >  RED"), "the reds");
     if (pictures) picture("reds");
     tap(VK_RETURN);
-    check(drawn("On") && sorted().size() == 4 && !std::count(g_parts.begin(), g_parts.end(), 2u), "one of them goes on");
+    check(drawn("On") && sorted().size() == 5 && !std::count(g_parts.begin(), g_parts.end(), 2u), "one of them goes on");
     tap(VK_BACK); pick("Stock");
     check(sorted() == Ids{1, 2, 3, 0x8BC8BE8D}, "Stock: its own color again");
     tap(VK_BACK); on("Finish"); tap(VK_RIGHT); tap(VK_RIGHT);
@@ -1324,6 +1331,13 @@ int main(int argc, char** argv) {
     check(said("Deleted Race Car") && !has("Race Car|") && has("Old One|") && drawn("V-STR") && drawn("SAVED (2)"), "Delete");
     if (pictures) picture("garage");
     tap(VK_BACK);
+    g_parts = {1, 2, 3, 0x35};  // a livery from the start, and not one of the model's own
+    g_ride = Entity{0x77, 0x88};  // a car the shop doesn't know yet
+    pick("Mod Shop"); pick("Paint"); on("Livery"); tap(VK_LEFT);
+    check(drawn("< None >") && sorted() == Ids{1, 2, 3}, "Livery None takes off the one it came with");
+    tap(VK_RIGHT);
+    check(drawn("< Stock >") && sorted() == Ids{1, 2, 3, 0x35}, "and Stock brings it back");
+    tap(VK_BACK); tap(VK_BACK);
     g_parts = {1, 2, 3};
     g_ride = kCar;
     g_inCar = false;
