@@ -249,7 +249,8 @@ int g_spare = 0, g_mostSpare = 200, g_spareSets = 0, g_offBike = 0;
 bool g_noReload = false;
 uint32_t g_weatherSet = 0;       // the last SET_WEATHER_TYPE: its type, now, persist and flags
 int g_weatherNow = -1, g_weatherPersist = -1, g_weatherFlags = -1, g_persistCleared = 0;
-bool g_weatherHeld = false, g_clockPaused = false;
+uint32_t g_sky = 0x5ABC;         // the weather the game says it has
+bool g_clockPaused = false;
 int g_hour = 14, g_minute = 5;
 float g_scale = 1, g_windSet = -5, g_carShare = 1, g_pedShare = 1;
 Entity g_entering;               // the vehicle you are walking up to
@@ -280,10 +281,9 @@ void stubs() {
     n[0x64F3F1110638A77Eull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar) g_washed |= 1; };
     n[0x4DBA312A4981EA48ull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar && arg<float>(a, 2) == 1.f) g_washed |= 2; };
     n[0x742054EA53D89812ull] = [](const Cells& a, uint64_t*) { g_myHealth = int(a[2]); };
-    n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]); };
+    n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = g_sky = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]); };
     n[0xECE1B51627A201A3ull] = [](const Cells&, uint64_t*) { ++g_persistCleared; };
-    n[0x09D5557CAEFDE2C9ull] = [](const Cells&, uint64_t* r) { r[0] = 0x5ABC; };
-    n[0x247EEB5028B53208ull] = [](const Cells& a, uint64_t*) { g_weatherHeld = a[0] != 0; };
+    n[0x09D5557CAEFDE2C9ull] = [](const Cells&, uint64_t* r) { r[0] = g_sky; };
     n[0x23FB56602FF3D27Dull] = [](const Cells& a, uint64_t*) { g_windSet = arg<float>(a, 0); };
     n[0x3D4E6E6637D30DF7ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_hour); };
     n[0x47DC2440B1E9DDCEull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_minute); };
@@ -954,12 +954,22 @@ int main(int argc, char** argv) {
     check(g_weatherSet == joaat("am_clear") && g_persistCleared == 0, "Right: the next one");
     frames(90);
     check(settings().find("world.weather=am_clear") != std::string::npos, "settings.ini keeps the weather by its name");
+    g_weatherSet = 0; g_sky = 0x7777; frames(200);
+    check(g_weatherSet == joaat("am_clear") && g_sky == g_weatherSet && g_weatherPersist == 1, "a load or a mission sets another weather: yours comes back");
+    g_weatherSet = 0; frames(200);
+    check(g_weatherSet == 0, "and it is left alone while it stays");
     tap(VK_LEFT); tap(VK_LEFT); frames(2);
     check(g_persistCleared == 1 && g_weatherSet == 0x5ABC && g_weatherPersist == 0, "The Game's Own: its weather from before, and its cycle again");
     pick("Keep This Weather"); frames(2);
-    check(g_weatherHeld, "Keep This Weather");
+    check(g_weatherSet == 0x5ABC && g_weatherPersist == 1, "Keep This Weather: the one there is now stays");
+    g_sky = 0x5ABD; g_weatherSet = 0; frames(200);
+    check(g_weatherSet == 0, "the game may have another name for it");
+    g_sky = 0x7777; frames(200);
+    check(g_weatherSet == 0x5ABD && g_weatherPersist == 1, "and it comes back when the game changes it");
     tap(VK_RETURN); frames(2);
-    check(!g_weatherHeld, "and off");
+    check(g_persistCleared == 2 && g_weatherPersist == 0, "and off: the game's cycle again");
+    g_sky = 0x7777; g_weatherSet = 0; frames(200);
+    check(g_weatherSet == 0 && g_sky == 0x7777, "and the weather changes by itself");
     on("Wind"); tap(VK_RIGHT); frames(2);
     check(g_windSet == 0, "Wind: still");
     tap(VK_LEFT); frames(2);

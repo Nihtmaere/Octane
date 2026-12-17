@@ -5,6 +5,7 @@
 // the clouds at once; with now alone the game only jumps to the type if its cycle has it, and carries on from there. These
 // meanings, and that a negative wind speed gives the wind back to the weather, come from Kerosene's published weather notes
 // (research/weather/NOTES.md, Kerosene 0.9.2), read from game build 1.0.2.1; see CREDITS.md.
+// A save that loads or a mission can set another weather over it, so a weather that should stay is looked at again and again.
 #include "features.h"
 
 namespace world {
@@ -49,6 +50,10 @@ std::string g_savedWeather;     // settings.ini keeps the type's name, so the li
 Switch g_holdWeather, g_freezeTime;
 float g_speed = 100;            // the game's speed, in percent
 uint32_t g_before = 0;          // the game's own weather before Octane set one
+uint32_t g_forced = 0;          // the weather that has to stay: one you picked, or the one Keep This Weather found; 0: none
+bool g_fresh = false;           // Keep This Weather's was just set, and the game may tell another name for it
+int g_lost = 0;                 // how often in a row it had to be set again
+double g_look = 0;              // when to look at it next
 int g_setWeather = -1, g_setWind = -1;  // what was last put into the game; -1: nothing yet
 float g_setSpeed = 100;
 
@@ -58,25 +63,60 @@ int weatherOf(const std::string& id) {
     return 0;
 }
 
-void applyWeather() {
+void force(uint32_t weather) {
+    g_forced = weather;
+    MISC::SET_WEATHER_TYPE(weather, TRUE, TRUE, FALSE, 0.f, 2, FALSE);
+}
+
+// Back to the game's cycle: the persistent type goes, and the weather from before is set the cycle's way, which also ends a
+// persistent type the cycle doesn't have.
+void release() {
+    MISC::CLEAR_OVERRIDE_WEATHER();
+    MISC::CLEAR_WEATHER_TYPE_PERSIST();
+    if (g_before) MISC::SET_WEATHER_TYPE(g_before, TRUE, FALSE, FALSE, 0.f, 0, FALSE);
+    g_before = g_forced = 0;
+    note("weather: the game's own again");
+}
+
+void applyWeather(double now) {
     if (g_weather == g_setWeather) return;
     const bool first = g_setWeather < 0;
     g_setWeather = g_weather;
     g_savedWeather = kWeathers[g_weather].id;
     if (g_weather > 0) {
         if (!g_before) g_before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
-        MISC::SET_WEATHER_TYPE(joaat(kWeathers[g_weather].id), TRUE, TRUE, FALSE, 0.f, 2, FALSE);
+        force(joaat(kWeathers[g_weather].id));
+        g_fresh = false;
+        g_lost = 0;
+        g_look = now + 2;
         note(format("weather: %s", kWeathers[g_weather].id));
         return;
     }
     if (first) return;  // the game's own from the start: nothing to give back
-    // Back to the game's cycle: the persistent type goes, and the weather from before is set the cycle's way, which also ends a
-    // persistent type the cycle doesn't have.
-    MISC::CLEAR_OVERRIDE_WEATHER();
-    MISC::CLEAR_WEATHER_TYPE_PERSIST();
-    if (g_before) MISC::SET_WEATHER_TYPE(g_before, TRUE, FALSE, FALSE, 0.f, 0, FALSE);
-    g_before = 0;
-    note("weather: the game's own again");
+    release();
+}
+
+void holdWeather(double now) {
+    if (g_holdWeather.step() == Change::Off && g_weather == 0 && g_forced) release();
+    if (g_holdWeather.on && !g_forced) {
+        const uint32_t current = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
+        if (!current) return;  // the game has none yet
+        g_before = current;
+        force(current);
+        g_fresh = true;
+        g_lost = 0;
+        g_look = now + 2;
+        note(format("weather: keeping %08X", current));
+    }
+    if (!g_forced || now < g_look) return;
+    g_look = now + 2;
+    const uint32_t current = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
+    if (g_fresh && current) g_forced = current;
+    g_fresh = false;
+    if (current == g_forced) { g_lost = 0; return; }
+    if (++g_lost > 5) g_look = now + 30;  // something holds on to its own weather, such as a mission: no tug of war
+    if (g_lost < 8) note(format("weather: the game went to %08X, set %08X again", current, g_forced));
+    force(g_forced);
 }
 
 void applyWind() {
@@ -143,11 +183,9 @@ menu::Page* page() {
 void tick(double now) {
     // Read from settings.ini, or reset to default; not while a weather picked in the menu is still to be set.
     if ((g_weather == g_setWeather || g_setWeather < 0) && g_savedWeather != kWeathers[g_weather].id) g_weather = weatherOf(g_savedWeather);
-    applyWeather();
+    applyWeather(now);
+    holdWeather(now);
     applyWind();
-
-    const Change hold = g_holdWeather.step();
-    if (hold != Change::None) MISC::_SET_WEATHER_TYPE_FROZEN(hold == Change::On);
 
     const Change freeze = g_freezeTime.step();
     static Timer again{0.5};
