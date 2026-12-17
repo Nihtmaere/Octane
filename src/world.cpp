@@ -5,10 +5,21 @@
 // the clouds at once; with now alone the game only jumps to the type if its cycle has it, and carries on from there. These
 // meanings, and that a negative wind speed gives the wind back to the weather, come from Kerosene's published weather notes
 // (research/weather/NOTES.md, Kerosene 0.9.2), read from game build 1.0.2.1; see CREDITS.md.
-// A save that loads or a mission can set another weather over it, so a weather that should stay is looked at again and again.
+// A save that loads, a mission or the game's own plan for the day can still set another weather over it. The game has one weather
+// that beats all of those: the override, which its weather update writes over the rest last, right before the sky is drawn. No
+// native of this build sets it, so Octane does (read from game build 1.0.2.1). On a build it doesn't know, the weather is looked
+// at every now and then instead, and set again.
 #include "features.h"
 
+#include <cstring>
+
 namespace world {
+// The game's weather, each as the number of its type, -1: none. over: the override; blend: a weather that is faded in over them.
+struct Sky { int32_t *before, *next, *blend, *persist, *over; };
+#ifdef OCTANE_TEST
+const Sky* testSky();  // the test's stand-in; null: an unknown build
+#endif
+
 namespace {
 
 struct Weather { const char* id; const char* name; };  // id: the type's name in the game's weather.xml
@@ -52,7 +63,9 @@ float g_speed = 100;            // the game's speed, in percent
 uint32_t g_before = 0;          // the game's own weather before Octane set one
 uint32_t g_forced = 0;          // the weather that has to stay: one you picked, or the one Keep This Weather found; 0: none
 bool g_fresh = false;           // Keep This Weather's was just set, and the game may tell another name for it
+int g_kind = -1;                // the number of its type, when the override holds it
 int g_lost = 0;                 // how often in a row it had to be set again
+int g_told = 0;                 // how often the log told so for this weather
 double g_look = 0;              // when to look at it next
 int g_setWeather = -1, g_setWind = -1;  // what was last put into the game; -1: nothing yet
 float g_setSpeed = 100;
@@ -63,9 +76,40 @@ int weatherOf(const std::string& id) {
     return 0;
 }
 
+const Sky* sky() {
+#ifdef OCTANE_TEST
+    return testSky();
+#else
+    static uint8_t* const base = static_cast<uint8_t*>(getGameBase());
+    static const bool s_known = [] {
+        // The end of the weather update, the persistent setter, and what CLEAR_OVERRIDE_WEATHER does: between them they name
+        // every place below.
+        static const uint8_t update[] = {0x8B, 0x05, 0x99, 0x53, 0x7D, 0x08, 0x85, 0xC0, 0x78, 0x0C, 0x89, 0x05, 0x0B, 0x51,
+                                         0x7D, 0x08, 0x89, 0x05, 0x01, 0x51, 0x7D, 0x08, 0x48, 0x83, 0xC4, 0x50, 0x5E, 0xC3};
+        static const uint8_t set[] = {0xB9, 0xFF, 0xFF, 0xFF, 0xFF, 0x41, 0xB0, 0x01, 0x89, 0x3D, 0xEF, 0x42, 0x7D, 0x08, 0x89, 0x3D,
+                                      0xED, 0x42, 0x7D, 0x08, 0x89, 0x3D, 0x1F, 0x43, 0x7D, 0x08, 0xE8, 0xFE, 0xEF, 0xFF, 0xFF};
+        static const uint8_t blend[] = {0x89, 0x0D, 0xDB, 0x52, 0x7D, 0x08};
+        static const uint8_t clear[] = {0x83, 0x3D, 0xE1, 0x43, 0x7D, 0x08, 0x00, 0x78, 0x5E, 0xC7, 0x05, 0xD5,
+                                        0x43, 0x7D, 0x08, 0xFF, 0xFF, 0xFF, 0xFF};
+        const bool ok = base && getGameVersion() == 1794606036 && !std::memcmp(base + 0x2371079, update, sizeof update) &&
+                        !std::memcmp(base + 0x2371E93, set, sizeof set) && !std::memcmp(base + 0x2370ECF, blend, sizeof blend) &&
+                        !std::memcmp(base + 0x2372030, clear, sizeof clear);
+        note(ok ? "weather: held by the game's override" : "weather: this build's override is unknown, set again when it changes");
+        return ok;
+    }();
+    if (!s_known) return nullptr;
+    const auto at = [](uint32_t place) { return reinterpret_cast<int32_t*>(base + place); };
+    static const Sky s_sky = {at(0xAB46190), at(0xAB46194), at(0xAB461B0), at(0xAB461CC), at(0xAB46418)};
+    return &s_sky;
+#endif
+}
+
 void force(uint32_t weather) {
     g_forced = weather;
     MISC::SET_WEATHER_TYPE(weather, TRUE, TRUE, FALSE, 0.f, 2, FALSE);
+    const Sky* s = sky();
+    g_kind = s ? *s->persist : -1;  // the setter has just put its number there
+    if (g_kind >= 0) *s->over = g_kind;
 }
 
 // Back to the game's cycle: the persistent type goes, and the weather from before is set the cycle's way, which also ends a
@@ -75,6 +119,7 @@ void release() {
     MISC::CLEAR_WEATHER_TYPE_PERSIST();
     if (g_before) MISC::SET_WEATHER_TYPE(g_before, TRUE, FALSE, FALSE, 0.f, 0, FALSE);
     g_before = g_forced = 0;
+    g_kind = -1;
     note("weather: the game's own again");
 }
 
@@ -87,7 +132,7 @@ void applyWeather(double now) {
         if (!g_before) g_before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
         force(joaat(kWeathers[g_weather].id));
         g_fresh = false;
-        g_lost = 0;
+        g_lost = g_told = 0;
         g_look = now + 2;
         note(format("weather: %s", kWeathers[g_weather].id));
         return;
@@ -104,18 +149,26 @@ void holdWeather(double now) {
         g_before = current;
         force(current);
         g_fresh = true;
-        g_lost = 0;
+        g_lost = g_told = 0;
         g_look = now + 2;
         note(format("weather: keeping %08X", current));
     }
-    if (!g_forced || now < g_look) return;
+    if (!g_forced) return;
+    if (const Sky* s = g_kind >= 0 ? sky() : nullptr) {  // every frame: whatever the game sets is gone before it is drawn
+        if (*s->over == g_kind && *s->before == g_kind && *s->next == g_kind && *s->blend < 0) return;
+        if (++g_told <= 10)
+            note(format("weather: held %d, the game had %d and %d, %d faded in, override %d", g_kind, *s->before, *s->next, *s->blend, *s->over));
+        force(g_forced);
+        return;
+    }
+    if (now < g_look) return;
     g_look = now + 2;
     const uint32_t current = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (g_fresh && current) g_forced = current;
     g_fresh = false;
     if (current == g_forced) { g_lost = 0; return; }
     if (++g_lost > 5) g_look = now + 30;  // something holds on to its own weather, such as a mission: no tug of war
-    if (g_lost < 8) note(format("weather: the game went to %08X, set %08X again", current, g_forced));
+    if (++g_told <= 10) note(format("weather: the game went to %08X, set %08X again", current, g_forced));
     force(g_forced);
 }
 

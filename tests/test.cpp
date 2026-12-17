@@ -250,6 +250,9 @@ bool g_noReload = false;
 uint32_t g_weatherSet = 0;       // the last SET_WEATHER_TYPE: its type, now, persist and flags
 int g_weatherNow = -1, g_weatherPersist = -1, g_weatherFlags = -1, g_persistCleared = 0;
 uint32_t g_sky = 0x5ABC;         // the weather the game says it has
+bool g_skyKnown = false;         // whether Octane knows where this build keeps its weather
+int32_t g_skyNow[5] = {7, 7, -1, -1, -1};  // before, next, faded in, persistent, override: numbers of types
+int32_t skyKind(uint32_t weather) { return int32_t(weather & 0xFFF); }
 bool g_clockPaused = false;
 int g_hour = 14, g_minute = 5;
 float g_scale = 1, g_windSet = -5, g_carShare = 1, g_pedShare = 1;
@@ -281,7 +284,9 @@ void stubs() {
     n[0x64F3F1110638A77Eull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar) g_washed |= 1; };
     n[0x4DBA312A4981EA48ull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0) == kCar && arg<float>(a, 2) == 1.f) g_washed |= 2; };
     n[0x742054EA53D89812ull] = [](const Cells& a, uint64_t*) { g_myHealth = int(a[2]); };
-    n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = g_sky = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]); };
+    n[0x01F6A4A5A6E8B0E5ull] = [](const Cells& a, uint64_t*) { g_weatherSet = g_sky = uint32_t(a[0]); g_weatherNow = int(a[1]); g_weatherPersist = int(a[2]); g_weatherFlags = int(a[5]);
+        g_skyNow[0] = g_skyNow[1] = skyKind(g_sky); g_skyNow[2] = -1; g_skyNow[3] = a[2] ? skyKind(g_sky) : -1; };
+    n[0x9001C33C7F5C670Eull] = [](const Cells&, uint64_t*) { g_skyNow[4] = -1; };
     n[0xECE1B51627A201A3ull] = [](const Cells&, uint64_t*) { ++g_persistCleared; };
     n[0x09D5557CAEFDE2C9ull] = [](const Cells&, uint64_t* r) { r[0] = g_sky; };
     n[0x23FB56602FF3D27Dull] = [](const Cells& a, uint64_t*) { g_windSet = arg<float>(a, 0); };
@@ -631,6 +636,13 @@ uint32_t getGameVersion() { return 1794606036; }
 uint32_t getHookVersion() { return 0x000900; }
 void logLine(const char*) {}
 }
+namespace world {
+struct Sky { int32_t *before, *next, *blend, *persist, *over; };
+const Sky* testSky() {
+    static const Sky s_sky = {&g_skyNow[0], &g_skyNow[1], &g_skyNow[2], &g_skyNow[3], &g_skyNow[4]};
+    return g_skyKnown ? &s_sky : nullptr;
+}
+}  // namespace world
 
 // octane_test pad: what the connected PlayStation pad says, for a few seconds. Needs a real pad, so it isn't one of the tests.
 int watchPad() {
@@ -970,6 +982,30 @@ int main(int argc, char** argv) {
     check(g_persistCleared == 2 && g_weatherPersist == 0, "and off: the game's cycle again");
     g_sky = 0x7777; g_weatherSet = 0; frames(200);
     check(g_weatherSet == 0 && g_sky == 0x7777, "and the weather changes by itself");
+    g_skyKnown = true;
+    on("Weather"); tap(VK_RIGHT); frames(2);
+    const int32_t bright = skyKind(joaat("am_highpressure"));
+    check(g_skyNow[4] == bright && g_skyNow[3] == bright, "on a known build the override holds the weather");
+    tap(VK_RIGHT); frames(2); tap(VK_LEFT); frames(2);
+    check(g_skyNow[4] == bright, "and it goes along with the next one you pick");
+    g_weatherSet = 0; frames(200);
+    check(g_weatherSet == 0, "nothing is set while it stays");
+    g_skyNow[0] = g_skyNow[1] = 9; g_skyNow[3] = -1; frames(1);
+    check(g_skyNow[0] == bright && g_skyNow[1] == bright && g_skyNow[4] == bright, "the game's plan for the day is gone within a frame");
+    g_skyNow[2] = 9; frames(1);
+    check(g_skyNow[2] == -1, "and so is a weather it starts to fade in");
+    for (int32_t& n : g_skyNow) n = -1;
+    frames(1);
+    check(g_skyNow[0] == bright && g_skyNow[4] == bright, "a save that loads clears the override: it is back within a frame");
+    tap(VK_LEFT); frames(2);
+    check(g_skyNow[4] == -1, "The Game's Own lets go of the override");
+    g_skyNow[0] = g_skyNow[1] = 9; g_weatherSet = 0; frames(200);
+    check(g_weatherSet == 0 && g_skyNow[4] == -1 && g_skyNow[1] == 9, "and the weather changes by itself again");
+    g_sky = 0x5ABC; pick("Keep This Weather"); frames(2);
+    check(g_skyNow[4] == skyKind(0x5ABC), "Keep This Weather holds it the same way");
+    tap(VK_RETURN); frames(2);
+    check(g_skyNow[4] == -1, "and lets go");
+    g_skyKnown = false;
     on("Wind"); tap(VK_RIGHT); frames(2);
     check(g_windSet == 0, "Wind: still");
     tap(VK_LEFT); frames(2);
