@@ -1124,10 +1124,14 @@ int main(int argc, char** argv) {
     const auto sorted = [] { auto p = g_parts; std::sort(p.begin(), p.end()); return p; };
     using Ids = std::vector<uint32_t>;
     const auto withGlow = [](Ids p) {  // and the second color that goes with the first base color
-        p.push_back(kPaintGlow1[kPaintPairs[0] < 0 ? 0 : kPaintPairs[0]]);
+        p.push_back(kPaintGlow1[kPaintPairs[0]]);
         std::sort(p.begin(), p.end());
         return p;
     };
+    check(std::all_of(std::begin(kPaintPairs), std::end(kPaintPairs), [](int p) { return p >= 0 && p < int(std::size(kPaintGlow1)); }) &&
+          std::all_of(std::begin(kRimPairs), std::end(kRimPairs), [](int p) { return p >= 0 && p < int(std::size(kRimGlow1)); }) &&
+          std::size(kRimColors1) == std::size(kRimColors2) && std::size(kRimColors1) == std::size(kRimColors3) &&
+          std::count(std::begin(kRimColors1), std::end(kRimColors1), 0x04C790B8u) == 0, "every color has its second color, and no rim color is empty");
     pick("Mod Shop");
     check(drawn("Get in a vehicle first"), "the Mod Shop on foot");
     tap(VK_BACK);

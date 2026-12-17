@@ -44,12 +44,11 @@ struct Choice {
     std::array<const uint32_t*, 3> layers = {};
     int side = 0;  // of the neon: 1 front, 2 back, 3 sides, 0 all of them
     std::array<const uint32_t*, 3> glow = {};  // the second color of each layer
-    int glows = 0;
     const int16_t* pairs = nullptr;            // its place in `glow` for each color
 };
 #define LIST(a) a, int(sizeof a / sizeof *a), {}, 0
 #define COLORS(a, ...) From::Colors, nullptr, int(sizeof a / sizeof *a), {a, __VA_ARGS__}, 0
-#define GLOW(pairs, a, ...) {a, __VA_ARGS__}, int(sizeof a / sizeof *a), pairs
+#define GLOW(pairs, ...) {__VA_ARGS__}, pairs
 static_assert(sizeof kPaintPairs / sizeof *kPaintPairs == sizeof kMainColors / sizeof *kMainColors);
 static_assert(sizeof kRimPairs / sizeof *kRimPairs == sizeof kRimColors1 / sizeof *kRimColors1);
 #define NEON(side) From::Neon, nullptr, int(sizeof kNeons / sizeof *kNeons), {}, side
@@ -312,32 +311,16 @@ int colorOf(uint32_t part) {
     return told ? int((r & 255) << 16 | (g & 255) << 8 | (b & 255)) : -1;
 }
 
-int apart(int a, int b) {  // how different two colors are
-    int sum = 0;
-    for (int shift = 0; shift <= 16; shift += 8) sum += ((a >> shift & 255) - (b >> shift & 255)) * ((a >> shift & 255) - (b >> shift & 255));
-    return sum;
-}
-
 std::vector<Option> paletteOf(const Choice& c) {
     std::vector<Option> out;
     std::vector<float> light;
-    int told = 0, guessed = 0;
-    std::vector<int> glows;
-    for (int i = 0; i < c.glows; ++i) glows.push_back(colorOf(c.glow[0][i]));
+    int told = 0;
     for (int i = 0; i < c.count; ++i) {
         Option o;
         for (const uint32_t* layer : c.layers) if (layer) o.parts.push_back(layer[i]);
         o.color = colorOf(o.parts[0]);
         told += o.color >= 0;
-        if (c.pairs) {
-            int pair = c.pairs[i];
-            if (pair < 0 && o.color >= 0) {
-                for (int k = 0; k < c.glows; ++k)
-                    if (glows[size_t(k)] >= 0 && (pair < 0 || apart(glows[size_t(k)], o.color) < apart(glows[size_t(pair)], o.color))) pair = k;
-                ++guessed;
-            }
-            if (pair >= 0) for (const uint32_t* layer : c.glow) if (layer) o.glow.push_back(layer[pair]);
-        }
+        for (const uint32_t* layer : c.glow) if (layer) o.glow.push_back(layer[c.pairs[i]]);
         const Tone tone = o.color >= 0 ? toneOf(o.color) : Tone{kNoColor, "Color", float(i)};
         o.name = tone.name;
         o.family = tone.family;
@@ -356,7 +339,7 @@ std::vector<Option> paletteOf(const Choice& c) {
         if (const int n = ++used[o.name]; n > 1) o.name += format(" %d", n);  // the darkest of a name first
         sorted.push_back(o);
     }
-    note(format("shop: %s: the game told the color of %d of %d, the nearest second color for %d", c.name, told, c.count, guessed));
+    note(format("shop: %s: the game told the color of %d of %d", c.name, told, c.count));
     return sorted;
 }
 
