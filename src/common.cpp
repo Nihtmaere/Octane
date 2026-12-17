@@ -140,7 +140,12 @@ std::vector<uint32_t> parts(const Vehicle& v) {
     return out;
 }
 
+// The Cargobob's cargo hook, and the hook it brings (Towhook Large 1). The game makes an object of its own for it, and crashed in the
+// same moment reading something that object didn't have (1.0.2.1, 2026-12-17). No other model has either.
+bool crashes(uint32_t part) { return part == 0xAA5F0C9F || part == 0x11106FD2; }
+
 bool addPart(const Vehicle& v, uint32_t part) {
+    if (crashes(part)) return false;
     static const auto fn = find<decltype(&addVehiclePart)>("addVehiclePart");
     return fn && fn(v, part);
 }

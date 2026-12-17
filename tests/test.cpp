@@ -590,6 +590,7 @@ BOOL giveWeapon(Ped, uint32_t key) {
     if (g_carried.size() < 2) g_carried.push_back(key);
     return TRUE;
 }
+int g_crashes = 0;  // the Cargobob's hook went on
 // Hoods are 1, 11, 12 and 13 (which no vehicle takes); a paint is always two parts of its own.
 int getVehicleParts(Vehicle, uint32_t* out, int cap) {
     for (size_t i = 0; i < g_parts.size() && int(i) < cap; ++i) out[i] = g_parts[i];
@@ -601,6 +602,7 @@ BOOL removeVehiclePart(Vehicle, uint32_t part) {
 }
 BOOL addVehiclePart(Vehicle v, uint32_t part) {
     const auto hood = [](uint32_t p) { return p == 1 || (p >= 11 && p <= 12); };
+    if (part == 0xAA5F0C9F || part == 0x11106FD2) ++g_crashes;
     if (part == 13) return TRUE;
     const auto color = [](uint32_t p) { return p == 2 || std::find(std::begin(kMainColors), std::end(kMainColors), p) != std::end(kMainColors); };
     if (color(part)) g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), color), g_parts.end());  // one part in a slot
@@ -648,6 +650,7 @@ int watchPad() {
 std::vector<uint32_t> testFitting(uint32_t slot) {
     if (slot == 0x659DA09B) return {11, 12, 13};
     if (slot == 0x805D8F10) return {0x31, 0x32, 0x33, 0x34, 0x35};
+    if (slot == 0x8D608FF1) return {0xAA5F0C9F};
     if (slot == 0x1324C9DA) return {0x13910C13, 0x1D07C02C, 0x83FD8E1A};
     return {};
 }
@@ -1159,6 +1162,7 @@ int main(int argc, char** argv) {
     tap(VK_BACK); on("Paint"); tap(VK_DOWN);
     tap(VK_DOWN); tap(VK_RETURN);
     check(drawn("Hood") && !drawn("Spoiler"), "a slot without choices isn't shown");
+    check(!drawn("Towing"), "the Cargobob's hook isn't offered: the game crashes on it");
     tap(VK_LEFT);
     check(said("Hood: that one doesn't go on this vehicle") && drawn("< Stock >"), "a part that doesn't go on is said");
     tap(VK_RETURN);
@@ -1303,6 +1307,12 @@ int main(int argc, char** argv) {
     check(said("Press again to delete it") && has("Race Car|"), "and its first press doesn't count for Delete");
     pick("Update"); tap(VK_RETURN);
     check(said("Updated Race Car") && has("|0000000B,00000002,00000003\n"), "twice: what is on it now");
+    g_parts.push_back(0xAA5F0C9F);
+    tap(VK_RETURN); tap(VK_RETURN);
+    g_parts = {1, 2, 3};
+    pick("Spawn It"); frames(60);
+    check(said("Spawned Race Car") && sorted() == Ids{2, 3, 11} && g_crashes == 0, "a saved hook is left out when the vehicle comes without it");
+    pick("Update"); tap(VK_RETURN);
     g_parts.push_back(13);
     tap(VK_RETURN); tap(VK_RETURN);
     g_parts = {1, 2, 3};

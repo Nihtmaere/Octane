@@ -245,6 +245,7 @@ Car* carOf(const Vehicle& v) {
     for (int i = 0; i < kCount; ++i) {
         if (kChoices[i].from != From::Fits) continue;
         Ids& fits = c.fits[i] = fitting(v, kChoices[i].slot);
+        fits.erase(std::remove_if(fits.begin(), fits.end(), hook::crashes), fits.end());
         if (kChoices[i].slot == kLivery) {  // the game puts every livery on every vehicle: only the model's own are offered
             const Ids& own = c.own;
             counts += format(" %d liveries in all,", int(fits.size()));
@@ -629,10 +630,12 @@ int removeTracker(const Vehicle& v) {
 }
 
 // A part can bring others or push them out, and a new vehicle may take a moment to tell its parts: so it looks again after each go.
-int wear(const Vehicle& v, const std::vector<uint32_t>& parts) {
+int wear(const Vehicle& v, const std::vector<uint32_t>& saved) {
     Ids now = hook::parts(v);
     for (const double until = seconds() + 2; now.empty() && seconds() < until; now = hook::parts(v)) WAIT(0);
     if (now.empty()) return -1;
+    Ids parts;
+    for (uint32_t id : saved) if (!hook::crashes(id) || has(now, id)) parts.push_back(id);
     Ids off = without(now, parts), on = without(parts, now);
     for (int go = 1; go <= 8 && !(off.empty() && on.empty()); ++go) {
         note(format("shop: putting saved parts on, go %d: %d off, %d on", go, int(off.size()), int(on.size())));

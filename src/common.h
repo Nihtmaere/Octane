@@ -53,7 +53,8 @@ bool canGiveWeapons();          // ViceHook 0.6.0
 bool giveWeapon(const Ped& ped, uint32_t key);  // waits a few frames: only in a later:: job
 bool canChangeParts();          // ViceHook 0.9.0
 std::vector<uint32_t> parts(const Vehicle& v);      // every part it has now; empty when that can't be told
-bool addPart(const Vehicle& v, uint32_t part);      // takes the place of what was there
+bool addPart(const Vehicle& v, uint32_t part);      // takes the place of what was there; never one that crashes()
+bool crashes(uint32_t part);    // the game crashes when this part is put on a vehicle that is already there
 bool removePart(const Vehicle& v, uint32_t part);
 bool canAddCash();              // newer than ViceHook 0.4.0
 bool addCash();                 // the game's own cheat; false: it did not run. Only in a later:: job
