@@ -15,7 +15,7 @@ scratch and still in development.
 - **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims
   and their colors, body parts, upgrades, interior, stickers, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Wardrobe:** every piece of clothing in the game by kind or by name, accessories, hairstyles, makeup and tattoos, put on at once, and outfits
-  you save (`Octane\outfits.txt`). The game dresses you its way again after a load and for some missions
+  you save (`Octane\outfits.txt`). Jason and Lucia each have their own. The game dresses you its way again after a load and for some missions
 - **My Garage:** save the vehicle you're in with every part on it, name it, and spawn it again any time (`Octane\garage.txt`)
 - **Vehicle:** a spawner with over 300 vehicles, repair, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle

@@ -1,5 +1,6 @@
 // Octane - Wardrobe: every piece of clothing in the game and most of the barber's, on you at once, and outfits you save.
-// Octane\clothes.txt has the pieces, Octane\outfits.txt your outfits. The safe house's own wardrobe is left alone, so the game dresses
+// Jason and Lucia each have their own: you only see the one of who you play.
+// Octane\clothes.txt has the pieces, Octane\outfits.txt the outfits. The safe house's own wardrobe is left alone, so the game dresses
 // you its way again when it makes you anew: after a load, for some missions, or when you change clothes there.
 #include "features.h"
 #include "look.h"
@@ -132,7 +133,13 @@ std::string nameOf(uint32_t item) {
     return s ? s->name : std::string("Unnamed piece");
 }
 
-bool asJason() { return game::lead() != 1; }
+// Whose wardrobe it is: the last one you played, while you play neither.
+bool asJason() {
+    static bool s_jason = true;
+    if (const int who = game::lead(); who >= 0) s_jason = who == 0;
+    return s_jason;
+}
+const char* whose() { return asJason() ? "Jason's" : "Lucia's"; }
 
 // The styles of one body, with the pieces the game has for it. Worked out once for each.
 const std::vector<Style>& stylesFor(bool man) {
@@ -188,8 +195,9 @@ Outfit clothesOf(const std::vector<look::Worn>& on, bool man) {
     return o;
 }
 
-Ped g_ped;        // who was dressed last
-Outfit g_before;  // and what they had on before the first change
+// What each had on before the first change, and the ped that was: {Lucia, Jason}.
+struct Before { Ped ped; Outfit clothes; };
+Before g_before[2];
 
 // Only in a later:: job, as everything below. Waits until every piece is loaded; which ones never were.
 Ids fetch(const std::vector<look::Key>& keys) {
@@ -237,9 +245,10 @@ Ids change(const Ped& me, const std::vector<look::Key>& keys, const Ids& clears)
 }
 
 void remember(const Ped& me) {
-    if (g_ped == me && !g_before.pieces.empty()) return;
-    g_ped = me;
-    g_before = clothesOf(look::on(me), asJason());
+    const bool man = asJason();
+    Before& b = g_before[man];
+    if (b.ped == me && !b.clothes.pieces.empty()) return;
+    b = {me, clothesOf(look::on(me), man)};
 }
 
 void putOn(uint32_t item) {
@@ -324,13 +333,16 @@ bool g_read = false;
 int g_shown = -1;
 menu::Naming g_naming;
 
-bool valid(int i) { return i >= 0 && size_t(i) < g_saved.size(); }
+bool valid(int i) { return i >= 0 && size_t(i) < g_saved.size() && g_saved[size_t(i)].man == asJason(); }
+size_t countOf(bool man) {
+    return size_t(std::count_if(g_saved.begin(), g_saved.end(), [man](const Outfit& o) { return o.man == man; }));
+}
 
 void read() {
     if (g_read) return;
     g_read = true;
     std::ifstream in(std::filesystem::path(hook::home() + L"outfits.txt"), std::ios::binary);
-    for (std::string line; std::getline(in, line) && g_saved.size() < kMost;) {
+    for (std::string line; std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line[0] == '#') continue;
         const std::vector<std::string> cells = race::logic::cut(line, '|');
@@ -343,7 +355,7 @@ void read() {
             const uint32_t item = uint32_t(std::strtoul(piece.c_str(), &end, 16));
             if (item) o.pieces.push_back({item, *end == ':' ? uint32_t(std::strtoul(end + 1, nullptr, 16)) : 0});
         }
-        if (!o.name.empty() && !o.pieces.empty()) g_saved.push_back(o);
+        if (!o.name.empty() && !o.pieces.empty() && countOf(o.man) < kMost) g_saved.push_back(o);
     }
     note(format("wardrobe: %d outfits", int(g_saved.size())));
 }
@@ -360,10 +372,11 @@ bool write() {
     return false;
 }
 
-std::string uniqueName(const std::string& base, int but = -1) {
+// Jason and Lucia can each have one of the same name.
+std::string uniqueName(const std::string& base, bool man, int but = -1) {
     std::string name = base;
     const auto taken = [&] {
-        for (int i = 0; i < int(g_saved.size()); ++i) if (i != but && g_saved[size_t(i)].name == name) return true;
+        for (int i = 0; i < int(g_saved.size()); ++i) if (i != but && g_saved[size_t(i)].man == man && g_saved[size_t(i)].name == name) return true;
         return false;
     };
     for (int i = 2; taken(); ++i) name = format("%s %d", base.c_str(), i);
@@ -371,11 +384,11 @@ std::string uniqueName(const std::string& base, int but = -1) {
 }
 
 void save() {
-    if (g_saved.size() >= kMost) return say(format("There are %d outfits already: delete one first", int(kMost)));
-    const Ped me = game::me();
-    Outfit o = clothesOf(look::on(me), asJason());
+    const bool man = asJason();
+    if (countOf(man) >= kMost) return say(format("There are %d outfits already: delete one first", int(kMost)));
+    Outfit o = clothesOf(look::on(game::me()), man);
     if (o.pieces.empty()) return say("What you wear can't be told right now");
-    o.name = uniqueName("Outfit");
+    o.name = uniqueName("Outfit", man);
     g_saved.push_back(o);
     if (write()) say("Saved as " + o.name);
     menu::refresh();
@@ -388,7 +401,6 @@ void update() {
     if (now.pieces.empty()) return say("What you wear can't be told right now");
     if (!sure("Press again to replace what was saved")) return;
     Outfit& o = g_saved[size_t(g_shown)];
-    o.man = now.man;
     o.pieces = now.pieces;
     if (write()) say("Updated " + o.name);
 }
@@ -493,7 +505,7 @@ void fillOutfit(menu::Page& p) {
     s_rename.fill = [](menu::Page& q) {
         g_naming.fill(q, kLongestName, [](const std::string& name) {
             if (!valid(g_shown)) return;
-            g_saved[size_t(g_shown)].name = uniqueName(name, g_shown);
+            g_saved[size_t(g_shown)].name = uniqueName(name, asJason(), g_shown);
             write();
             menu::back();
         });
@@ -501,7 +513,6 @@ void fillOutfit(menu::Page& p) {
     p.open("Rename", &s_rename, "Give it another name.").pick = [] { g_naming.start(); };
     p.button("Update", "Press twice. Saves what you have on now over this one.", update);
     p.button("Delete", "Press twice. You keep on what you wear.", remove);
-    p.text("For", [man = o.man] { return std::string(man ? "Jason" : "Lucia"); });
 }
 
 void fillOutfits(menu::Page& p) {
@@ -510,17 +521,17 @@ void fillOutfits(menu::Page& p) {
     s_outfit.fill = fillOutfit;
     read();
     p.button("Save What I Wear", "Keeps every piece you have on, so you can put it all on again with one press.", save);
-    if (!g_saved.empty()) p.heading(format("Saved (%d)", int(g_saved.size())));
-    for (size_t i = 0; i < g_saved.size(); ++i) {
-        menu::Row& r = p.open(g_saved[i].name, &s_outfit, "Wear it, rename it, update it, or delete it.");
-        r.pick = [i] { g_shown = int(i); };
-        r.value = [man = g_saved[i].man] { return std::string(man ? "Jason" : "Lucia"); };
-    }
+    const bool man = asJason();
+    if (const size_t n = countOf(man)) p.heading(format("%s Outfits (%d)", whose(), int(n)));
+    for (size_t i = 0; i < g_saved.size(); ++i)
+        if (g_saved[i].man == man)
+            p.open(g_saved[i].name, &s_outfit, "Wear it, rename it, update it, or delete it.").pick = [i] { g_shown = int(i); };
 }
 
 void putBack() {
-    if (g_before.pieces.empty() || !(g_ped == game::me())) return say("You haven't changed anything yet");
-    Outfit o = g_before;
+    const Before& b = g_before[asJason()];
+    if (b.clothes.pieces.empty() || !(b.ped == game::me())) return say("You haven't changed anything yet");
+    Outfit o = b.clothes;
     o.name.clear();
     later::run([o] { wear(o); });
 }
@@ -561,7 +572,7 @@ menu::Page* page() {
     s_page.fill = [](menu::Page& p) {
         p.open("Search", &s_search, "Find a piece by a part of its name.").pick = [] { s_find.clear(); };
         p.open("Wearing Now", &s_worn, "What you have on, and what can come off.");
-        p.open("My Outfits", &s_outfits, "Save what you wear, and put it all on again later.").fresh = "wardrobe";
+        p.open("My Outfits", &s_outfits, "Save what you wear, and put it all on again later. Jason and Lucia each have their own.").fresh = "wardrobe";
         p.button("My Own Clothes", "Back to what you had on before your first change here. The game also does that by itself after a load, and for some missions.", putBack);
         p.open("Hair & Body", &s_looks, "Hairstyles, colors, makeup, nails, tattoos and piercings.");
         p.heading("Clothes");
@@ -570,6 +581,15 @@ menu::Page* page() {
         kinds(p, kExtras);
     };
     return &s_page;
+}
+
+// When you switch between Jason and Lucia, the pages of the other one close.
+void tick() {
+    static bool s_jason = asJason();
+    if (s_jason == asJason()) return;
+    s_jason = !s_jason;
+    g_shown = -1;
+    menu::backTo(page());
 }
 
 }  // namespace wardrobe

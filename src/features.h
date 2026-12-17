@@ -65,6 +65,7 @@ menu::Page* page();  // the vehicles you saved
 namespace wardrobe {
 bool ready();        // this game build's clothes are known
 menu::Page* page();
+void tick();
 }  // namespace wardrobe
 
 namespace teleport {

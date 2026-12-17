@@ -383,6 +383,12 @@ void back() {
     g_path.pop_back();
     g_refill = true;
 }
+void backTo(const Page* page) {
+    const auto at = std::find(g_path.begin(), g_path.end(), page);
+    if (at == g_path.end()) return;
+    g_path.erase(at + 1, g_path.end());
+    g_refill = true;
+}
 bool types(DWORD code) {
     return g_open && !g_askDone && g_path.back()->typing && ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9') || code == VK_SPACE);
 }

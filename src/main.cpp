@@ -68,6 +68,7 @@ void script() {
             if (!greeted) say("Octane is ready: " + menu::openKeys());
             greeted = true;
             pad::tick(now, onPad);
+            wardrobe::tick();
             menu::frame(now);
             player::tick(now);
             noclip::tick(now);

@@ -69,6 +69,7 @@ void frame(double now);                      // once a frame, on the script fibe
 bool isOpen();
 void close();
 void back();                                 // to the page before this one
+void backTo(const Page* page);               // out of every page opened from it, if it is one of those on the way here
 bool types(DWORD code);                      // the key is being typed into the shown page
 void refresh();                              // fill the shown page again before the next frame
 std::vector<std::string> helpLines(const std::string& help);  // as the help under the menu breaks it
