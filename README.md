@@ -12,6 +12,7 @@ scratch. It has only been tried on jaxe so far.
 
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
+- **Search:** a box at the top of Home finds any option on any page by part of its name, and uses it right there
 - **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims

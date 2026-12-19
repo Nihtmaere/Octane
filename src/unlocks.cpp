@@ -273,7 +273,7 @@ menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Unlocks";
     s_page.fill = [](menu::Page& p) {
-        g_asked = true;
+        g_asked = g_asked || !menu::looking();
         p.toggle("Vehicle Parts", &g_on[kParts].on, "Underglow, wheels and the other parts kept for a challenge, a race or the story: open in the mod shops.");
         p.toggle("Weapons", &g_on[kWeapons].on, "The guns and attachments kept for a challenge or the story: open in the gun stores.");
         p.toggle("Clothes & Looks", &g_on[kClothes].on, "Clothes, hair, tattoos and accessories kept for a challenge or the story: open in their shops.");

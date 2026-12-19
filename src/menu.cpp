@@ -259,6 +259,21 @@ void draw() {
         } else if (i % 2) {
             drawRect(g_x, y, kWidth, kRowH, kStripe);
         }
+        if (row.box) {  // a field with a magnifier, and a line under it: not one of the page's rows
+            static const int s_glass = hook::picture("icons\\search.png");
+            drawRect(g_x, y, kWidth, kRowH, kHead);
+            const float bx = g_x + kPad, bw = kWidth - 2 * kPad, by = y + 0.003f, bh = kRowH - 0.006f;
+            drawRect(bx, by, bw, bh, here ? 0x19F0FFFF : 0x19F0FF50);  // the edge
+            drawRect(bx + 0.001f, by + 0.0018f, bw - 0.002f, bh - 0.0036f, here ? 0x1A1F2EFF : 0x13141CFF);
+            if (here) gradient(bx + 0.001f, by + 0.0018f, bw - 0.002f, bh - 0.0036f, 0x38);
+            constexpr float kGlass = 0.0115f;
+            if (s_glass >= 0) drawImage(s_glass, bx + 0.006f, y + 0.0102f, kGlass, 0, here ? 1.f : 0.75f);
+            drawText(row.label.c_str(), bx + 0.006f + kGlass + 0.005f, y + 0.0068f, 0.0175f, here ? kWhite : kDim, 0);
+            if (isFresh(row.fresh)) dot(bx + bw - 0.004f, y);
+            y += kRowH;
+            gradient(g_x, y - 0.0015f, kWidth, 0.0015f, 0xC0);
+            continue;
+        }
         if (row.heading) {
             drawText(row.label.c_str(), g_x + kPad, y + 0.0125f, 0.0155f, kCyan << 8 | 0xC0, 0);
             drawRect(g_x + kPad, y + kRowH - 0.002f, kWidth - 2 * kPad, 0.001f, 0x19F0FF40);

@@ -9,6 +9,7 @@ namespace {
 menu::Page g_home, g_settings;
 
 void fillHome(menu::Page& p) {
+    search::row(p);
     p.open("Player", player::page(), "Health, police, movement, money, and Jason and Lucia.");
     p.open("Weapons", weapons::page(), "Every weapon in the game, and ammo.");
     if (wardrobe::ready()) p.open("Wardrobe", wardrobe::page(), "Every piece of clothing in the game, hairstyles, and outfits you save.");

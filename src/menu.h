@@ -22,6 +22,7 @@ struct Row {
     bool field = false;                      // shows what is being typed
     bool heading = false;                    // the name of the group of rows below it
     bool quiet = false;                      // text only: the cursor skips it
+    bool box = false;                        // drawn as a search box, set apart from the rows under it
     std::string fresh;                       // a new feature: a name of its own for the dot, which goes once you have been on the row
 };
 
@@ -32,6 +33,7 @@ struct Page {
     int cursor = 0, top = 0;
     std::vector<std::string> news;           // the `fresh` of the rows in it and in the pages below it: a dot on the row that opens it
     std::string* typing = nullptr;           // letters typed while the page is shown go here, and the page is filled again
+    bool hidden = false;                     // the search of the whole menu leaves it out: filling it starts work of its own
 
     Row& button(const std::string& label, const std::string& help, std::function<void()> run);
     Row& toggle(const std::string& label, bool* on, const std::string& help);
@@ -47,7 +49,8 @@ private:
 };
 
 // The search of a long list. fill() adds the field, and says which of `all` answer to it, the best first: their rows come next.
-struct Found { const char* name; const char* also; };  // `also`: another name it can be found by, or null
+struct Found { const char* name; const char* also; int later = 0; };  // `also`: another name it can be found by, or null. `later`: after
+                                                                      // those as good with a smaller one
 struct Finder {
     std::string text;
     int letter = 0;              // the one a pad would add next, of those that can come
@@ -83,5 +86,7 @@ std::string openKeys();                      // how the menu opens, for the gree
 // Shows "press a key" and hands the next one over (0: cancelled with Escape).
 void askKey(const std::string& what, std::function<void(int)> done);
 bool askingKey();
+// The search of the whole menu is filling pages only to read their rows: a fill starts no work of its own while this is true.
+bool looking();
 
 }  // namespace menu

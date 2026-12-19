@@ -83,6 +83,11 @@ def star(pen):
     pen.polygon(points, (25, 240, 255, 255))
 
 
+def search(pen):
+    pen.ellipse((70, 70, 330, 330), None, WHITE, 44)
+    line(pen, ((300, 300), (440, 440)), WHITE, 56)
+
+
 def back(pen):
     key(pen)
     line(pen, ((140, 256), (396, 256)), WHITE, 40)
@@ -92,6 +97,6 @@ def back(pen):
 for name, paint in {
     'cross': cross, 'circle': circle, 'a': letter('A', (122, 214, 92, 255)), 'b': letter('B', (255, 102, 102, 255)),
     'pad_updown': dpad(True), 'pad_sides': dpad(False), 'key_updown': keys(True), 'key_sides': keys(False),
-    'star': star, 'key_enter': enter, 'key_back': back,
+    'star': star, 'key_enter': enter, 'key_back': back, 'search': search,
 }.items():
     icon(name, paint)

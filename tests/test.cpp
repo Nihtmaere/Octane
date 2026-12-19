@@ -135,7 +135,7 @@ std::string here() {
         float left = 0, top = 0, width = 0;
         in >> kind >> left >> top >> width;
         if (kind == 'R' && std::fabs(width - 0.0025f) < 1e-5f) y = top;
-        if (kind == 'T' && y >= 0 && std::fabs(top - y - 0.0065f) < 1e-4f) return s.substr(s.rfind('\t') + 1);
+        if (kind == 'T' && y >= 0 && top - y > 0.006f && top - y < 0.01f) return s.substr(s.rfind('\t') + 1);  // the first text in its row
     }
     return "";
 }
@@ -850,11 +850,44 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 9, "Home: dots where something new is, Player, Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
+    check(dots() == 10, "Home: dots where something new is, Search, Player, Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
+    tap(VK_DOWN);
+    if (pictures) picture("home_player");
+    tap(VK_UP);
     tap(VK_UP);
     tap(VK_RETURN);
     check(drawn("Menu Key") && drawn("F12"), "Up from the first row goes to the last: Settings");
     tap(VK_BACK);
+
+    {  // the search of the whole menu
+        const auto field = [](const char* text) { return drawn(text) || drawn((std::string(text) + "|").c_str()); };
+        pick("Search");
+        check(field("Type a name") && drawn("Type part of a name") && drawn("HOME  >  SEARCH"), "Search: a field, and no list until you type");
+        for (const char c : std::string("GOD")) tap(DWORD(c));
+        check(here() == "God Mode" && drawn("1 found"), "typing finds a row of another page, and the cursor is on it");
+        tap(VK_RETURN);
+        check(drawn("ON"), "Enter switches it right there");
+        tap(VK_RETURN);
+        check(drawn("OFF"), "and back");
+        for (int i = 0; i < 3; ++i) tap(VK_BACK);
+        for (const char c : std::string("INF")) tap(DWORD(c));
+        check(drawn("Infinite Stamina") && drawn("Infinite Focus") && drawn("Infinite Fuel") && here() == "Infinite Ammo", "rows of every page, options before vehicles");
+        tap(VK_DOWN); tap(VK_DOWN); tap(VK_DOWN); tap(VK_DOWN); tap(VK_DOWN);
+        check(here() == "Infernus Classic", "and vehicles after them");
+        if (pictures) picture("search_menu");
+        for (int i = 0; i < 3; ++i) tap(VK_BACK);
+        for (const char c : std::string("MOVEMENT")) tap(DWORD(c));
+        check(here() == "Movement", "a page is found by its name first");
+        tap(VK_RETURN);
+        check(drawn("HOME  >  SEARCH  >  MOVEMENT") && drawn("Infinite Stamina"), "Enter opens it");
+        tap(VK_BACK);
+        check(field("MOVEMENT") && here() == "Movement", "Back comes back to what you typed");
+        for (int i = 0; i < 8; ++i) tap(VK_BACK);
+        for (const char c : std::string("QQQ")) tap(DWORD(c));
+        check(drawn("No option has that name"), "and it says when nothing has that name");
+        for (int i = 0; i < 4; ++i) tap(VK_BACK);
+        check(drawn("Player") && drawn("HOME"), "Backspace down to nothing, and once more goes back to Home");
+    }
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
@@ -1807,7 +1840,7 @@ int main(int argc, char** argv) {
         const std::string now = settings();
         check(said("Every option is back to its default") && now.find("story.lock_jason=0") != std::string::npos &&
               now.find("story.lock_relationship=0") != std::string::npos && now.find("menu.key=123") != std::string::npos &&
-              now.find("menu.seen=clean,regen,") != std::string::npos, "then every option is back, but what you've seen stays");
+              now.find("menu.seen=search,clean,regen,") != std::string::npos, "then every option is back, but what you've seen stays");
     }
 
     check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");

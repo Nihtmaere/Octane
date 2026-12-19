@@ -396,6 +396,7 @@ menu::Page g_page;
 menu::Page* page() {
     g_page.title = "Training";
     g_page.news = {"training"};
+    g_page.hidden = true;  // filling it starts the look for the levels
     g_page.fill = [](menu::Page& p) {
         if (!g_searching && !ready(0) && !ready(1) && !g_searched) startSearch();
         if (g_searching) {

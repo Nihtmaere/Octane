@@ -105,6 +105,10 @@ menu::Page* page();
 void tick(double now);
 }  // namespace world
 
+namespace search {
+void row(menu::Page& home);     // the Search row on Home, and the page it opens
+}  // namespace search
+
 namespace story {
 void start();
 menu::Page* page();

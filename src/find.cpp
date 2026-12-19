@@ -50,7 +50,9 @@ std::vector<int> Finder::fill(Page& p, const std::vector<Found>& all, const char
         }
     }
     std::stable_sort(hits.begin(), hits.end(), [&all](const auto& a, const auto& b) {
-        return a.first != b.first ? a.first < b.first : std::strcmp(all[size_t(a.second)].name, all[size_t(b.second)].name) < 0;
+        const Found &x = all[size_t(a.second)], &y = all[size_t(b.second)];
+        if (a.first != b.first) return a.first < b.first;
+        return x.later != y.later ? x.later < y.later : std::strcmp(x.name, y.name) < 0;
     });
     std::sort(next.begin(), next.end());
     next.erase(std::unique(next.begin(), next.end()), next.end());
