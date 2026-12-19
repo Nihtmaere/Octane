@@ -191,6 +191,8 @@ Entity g_ride = {0x33, 0x44};     // the vehicle you are in while g_inCar
 bool g_inCar = false, g_godMe = false, g_godCar = false, g_frozen = false, g_waypoint = false, g_loaded = false;
 int g_fixed = 0, g_washed = 0, g_cleaned = 0, g_maxStars = 5;
 float g_carSpeed = 0;
+bool g_gameCam = true, g_cinematicCam = false;  // which of the game's cameras is shown
+int g_room = 0;                 // the building the car is in, 0 for none
 int g_clock = 5000, g_marks = 0;     // the game's clock in milliseconds; markers on the map
 float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
@@ -390,6 +392,9 @@ void stubs() {
     n[0xF467A691A6ACDFDFull] = [](const Cells&, uint64_t* r) { give(r, g_eye); };
     n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
     n[0x5ACC207E04945AEFull] = [](const Cells&, uint64_t* r) { std::memcpy(r, &g_carSpeed, 4); };
+    n[0xB7CB1BED799F158Eull] = [](const Cells&, uint64_t* r) { r[0] = g_gameCam; };
+    n[0xCE552407408387F8ull] = [](const Cells&, uint64_t* r) { r[0] = g_cinematicCam; };
+    n[0xA89B909E4BE89767ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_room); };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
     n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
@@ -1514,6 +1519,19 @@ int main(int argc, char** argv) {
     tap(VK_LEFT);
     g_carSpeed = 0; frames(240);
     check(drawn("PEAK 336"), "the highest speed stays");
+    g_gameCam = false; frames(20);
+    check(!drawn("MPH"), "Hide In Shops: gone while the game shows a camera of its own, as in a mod shop");
+    g_cinematicCam = true; frames(20);
+    check(drawn("MPH"), "but not for the cinematic camera");
+    g_gameCam = true; g_cinematicCam = false; g_room = 193537; frames(20);
+    check(!drawn("MPH"), "gone while the car stands still inside a building");
+    g_carSpeed = 10; frames(20);
+    check(drawn("MPH"), "back once it drives");
+    g_carSpeed = 0; frames(60);
+    on("Hide In Shops"); tap(VK_LEFT); frames(20);
+    check(drawn("MPH"), "switched off, it stays");
+    tap(VK_RIGHT); g_room = 0; frames(20);
+    check(drawn("MPH"), "and outside, it's there as before");
     float mphX = 0, mphY = 0, nowX = 0, nowY = 0;
     writtenAt("MPH", &mphX, &mphY);
     on("Move Right"); for (int i = 0; i < 10; ++i) tap(VK_LEFT);

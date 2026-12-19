@@ -19,6 +19,7 @@ constexpr float kStart = 135.f, kSweep = 270.f, kRing = 0.425f, kBox = 0.125f;
 constexpr uint32_t kGrey = 0xA59CBDFF, kCyan = 0x19F0FFFF, kWhite = 0xFFFFFFFF;
 
 bool g_on = true;
+bool g_hide = true;                                   // out of the way of the game's own screens
 int g_unit = 0, g_place = 0, g_size = 1;
 float g_right = 0, g_up = 0;                          // moved from its place, in hundredths of the screen
 Vehicle g_car;
@@ -64,6 +65,7 @@ void draw() {
 
 void start() {
     config::bind("speedometer.on", &g_on);
+    config::bind("speedometer.hide", &g_hide);
     config::bind("speedometer.unit", &g_unit, 0, 1);
     config::bind("speedometer.place", &g_place, 0, 2);
     config::bind("speedometer.size", &g_size, 0, 2);
@@ -74,9 +76,11 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Speedometer";
-    s_page.news = {"speedo_move"};
+    s_page.news = {"speedo_move", "speedo_hide"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("Speedometer", &g_on, "A dial with your speed while you drive, fly or sail.");
+        p.toggle("Hide In Shops", &g_hide, "Out of the way while the game shows its own screens: in mod shops, and in cutscenes. "
+                 "It also hides while you stand still inside a building.").fresh = "speedo_hide";
         p.choice("Unit", &g_unit, kUnits, "Miles or kilometres an hour.");
         p.choice("Place", &g_place, kPlaces, "Where it is on the screen.");
         p.choice("Size", &g_size, kSizes, "How large the dial is.");
@@ -101,6 +105,14 @@ void tick(double now) {
     if (std::isfinite(raw) && raw >= 0 && raw < 1000) g_speed += (raw - g_speed) * (1.f - std::exp(-dt / 0.12f));
     if (g_speed < 0.05f) g_speed = 0;
     g_peak = std::max(g_peak, g_speed);
+    // Mod shops show their own camera, and some of their menu's views the game's with the car standing still inside: the shop
+    // is a building of its own (seen in game, 2026-12-19). Cutscenes have their own camera too.
+    static Timer s_look{0.25};
+    static bool s_hidden = false;
+    if (s_look.due(now))
+        s_hidden = g_hide && ((!CAM::IS_GAMEPLAY_CAM_RENDERING() && !CAM::IS_CINEMATIC_CAM_RENDERING()) ||
+                              (g_speed < 0.5f && INTERIOR::GET_INTERIOR_FROM_ENTITY(v) != 0));
+    if (s_hidden) return;
     static Timer timer{1.0 / 15};  // the overlay is painted again whenever something on it changed: not every frame
     if (timer.due(now)) g_shown = g_speed;
     draw();

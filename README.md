@@ -25,7 +25,7 @@ scratch. It has only been tried on jaxe so far.
   (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
-- **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places
+- **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places, out of the way in mod shops and cutscenes
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
 - **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, and Back To Before
 - **Settings:** the menu key and place, and Reset to Default (your garage, outfits, saved places, races, favorites and training stay)
