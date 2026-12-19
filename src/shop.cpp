@@ -659,9 +659,29 @@ int wear(const Vehicle& v, const std::vector<uint32_t>& saved) {
     Ids now = hook::parts(v);
     for (const double until = seconds() + 2; now.empty() && seconds() < until; now = hook::parts(v)) WAIT(0);
     if (now.empty()) return -1;
+    // Parts changed in the car's first moments left it without working lights, even the same parts that work when the shop puts
+    // them on later (2026-12-19): the car gets a second first.
+    for (const double until = seconds() + 1; seconds() < until;) WAIT(0);
+    now = hook::parts(v);
+    if (now.empty()) return -1;
     Ids parts;
     for (uint32_t id : saved) if (!hook::crashes(id) || has(now, id)) parts.push_back(id);
     Ids off = without(now, parts), on = without(parts, now);
+    // Added first, as the shop does: the game takes out what each one replaces by itself. Taking parts out straight away left
+    // cars without working lights (2026-12-19); only what is still extra afterwards is taken out.
+    if (!on.empty()) {
+        put(v, {}, on);
+        WAIT(0);
+        now = hook::parts(v);
+        if (now.empty()) return -1;
+        off = without(now, parts), on = without(parts, now);
+        std::string extra;
+        for (uint32_t id : off) {
+            const auto name = book().names.find(id);
+            extra += format(" %08X", id) + (name != book().names.end() ? " " + name->second : std::string()) + ",";
+        }
+        note(format("shop: saved parts added, %d still extra:", int(off.size())) + extra);
+    }
     for (int go = 1; go <= 8 && !(off.empty() && on.empty()); ++go) {
         note(format("shop: putting saved parts on, go %d: %d off, %d on", go, int(off.size()), int(on.size())));
         put(v, off, on);

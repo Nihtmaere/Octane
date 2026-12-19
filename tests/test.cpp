@@ -1387,7 +1387,7 @@ int main(int argc, char** argv) {
     if (pictures) picture("garage_vehicle");
     g_parts = {1, 2, 3, 0x8BC8BE8D};  // a new one, as it comes
     const size_t spawnedBefore = g_spawned.size();
-    pick("Spawn It"); frames(40);
+    pick("Spawn It"); frames(120);
     check(g_spawned.size() == spawnedBefore + 1 && g_spawned.back() == spawner::modelKey("vstr") && said("Spawned Race Car") &&
           sorted() == Ids{12, 21, 22, 0x83FD8E1A}, "Spawn It brings the same model, with just the parts that were on it");
     g_parts = {11, 2, 3};
@@ -1400,13 +1400,13 @@ int main(int argc, char** argv) {
     g_parts.push_back(0xAA5F0C9F);
     tap(VK_RETURN); tap(VK_RETURN);
     g_parts = {1, 2, 3};
-    pick("Spawn It"); frames(60);
+    pick("Spawn It"); frames(120);
     check(said("Spawned Race Car") && sorted() == Ids{2, 3, 11} && g_crashes == 0, "a saved hook is left out when the vehicle comes without it");
     pick("Update"); tap(VK_RETURN);
     g_parts.push_back(13);
     tap(VK_RETURN); tap(VK_RETURN);
     g_parts = {1, 2, 3};
-    pick("Spawn It"); frames(60);
+    pick("Spawn It"); frames(120);
     check(said("Spawned Race Car, but 1 part differs"), "a part that doesn't go on is said, and it gives up");
     tap(VK_BACK); pick("Old One"); pick("Update");
     check(said("That's another model: save it as a new one"), "Update wants the same model");
