@@ -19,7 +19,7 @@ namespace noclip {
 void start();                   // also frees a player left floating by a plugin reload
 void rows(menu::Page& page);
 bool flying();
-bool key(DWORD code);           // true: it was Noclip's key
+bool key(DWORD code);           // true: it was Noclip's key, or its combo on the pad
 void tick(double now);
 }  // namespace noclip
 

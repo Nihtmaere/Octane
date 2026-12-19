@@ -15,6 +15,7 @@ constexpr float kPi = 3.14159265f;  // angles are in radians in this game
 bool g_on = false;
 bool g_floating = false;        // saved: a reload in the middle must not leave you frozen
 int g_key = VK_PRIOR;           // Page Up
+int g_combo = 0;                // a pad button that, with R1 / RB held, does the same; 0: none
 float g_speed = 20.f;           // metres a second
 Entity g_body;
 Vector3 g_start, g_at, g_velocity;  // where the camera began and is
@@ -137,6 +138,7 @@ void land(double time) {
 
 void start() {
     config::bind("noclip.key", &g_key, 0, 254);
+    config::bind("noclip.combo", &g_combo, 0, 255);
     config::bind("noclip.speed", &g_speed, 5.f, 200.f);
     config::bind("noclip.floating", &g_floating);
 }
@@ -154,15 +156,27 @@ void rows(menu::Page& p) {
     p.button("Noclip Key", "Switches Noclip on and off without the menu.", [] {
         menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
     }).value = [] { return menu::keyName(g_key); };
+    p.button("Noclip Combo", "Hold " + menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " and press a button of your choice to switch "
+             "Noclip on and off with the menu closed. The game doesn't get that button.", [] {
+        menu::askCombo("Noclip", [](int code) {
+            if (code == -1) return g_combo = 0, say("Noclip has no combo now");
+            if (!code) return;
+            if (code == VK_GAMEPAD_DPAD_LEFT) return say("That one opens the menu");
+            if (code == VK_GAMEPAD_MENU || !guard::bitOf(DWORD(code))) return say("That button can't be part of a combo");
+            g_combo = code;
+        });
+    }).value = [] { return g_combo ? menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " + " + menu::padName(g_combo) : std::string("None"); };
 }
 
 bool key(DWORD code) {
-    if (!g_key || int(code) != g_key) return false;
+    if (menu::isPad(code) ? !g_combo || int(code) != g_combo || !menu::shoulder() || menu::isOpen() : !g_key || int(code) != g_key)
+        return false;
     g_on = !g_on;
     return true;
 }
 
 void tick(double time) {
+    guard::shortcuts(guard::bitOf(DWORD(g_combo)));
     static double s_frame = 0;
     const double frame = s_frame > 0 ? time - s_frame : 0;
     s_frame = time;

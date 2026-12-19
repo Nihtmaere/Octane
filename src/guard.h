@@ -19,4 +19,8 @@ void close();                   // before the plugin is unloaded
 // One reading on its way to the game. A button that was down stays hidden until it is let go, so the press that closes the menu
 // does nothing in the game either.
 void filter(PadState* pad, uint32_t what);
+// A pad button's bit in GameInput, 0 for one it has none for (the triggers).
+uint32_t bitOf(DWORD code);
+// Buttons that, pressed with RB / R1 held, are a shortcut of Octane's and not for the game. D-pad Left, which opens the menu, always is.
+void shortcuts(uint32_t bits);
 }  // namespace guard

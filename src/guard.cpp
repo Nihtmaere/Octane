@@ -16,7 +16,7 @@ using CurrentReading = HRESULT(__stdcall*)(void*, int kind, void* device, void**
 using InputKind = int(__stdcall*)(void*);
 using GetState = bool(__stdcall*)(void*, void* state);
 
-std::atomic<uint32_t> g_what{0}, g_hidden{0}, g_hiddenTriggers{0}, g_reads{0};
+std::atomic<uint32_t> g_what{0}, g_hidden{0}, g_hiddenTriggers{0}, g_reads{0}, g_shortcuts{0};
 std::atomic<ULONGLONG> g_asked{0};
 std::atomic<int> g_inside{0};   // calls of the game's that are in our code right now
 uint32_t g_next = 0;
@@ -135,7 +135,7 @@ Found install() {
 void filter(PadState* pad, uint32_t what) {
     const uint32_t down = pad->buttons;
     uint32_t hide = (what & kButtons) ? down & ~uint32_t(kMenuButton) : down & g_hidden.load();
-    if ((down & kRightShoulder) && (down & kDpadLeft)) hide |= kDpadLeft;  // the press that opens the menu
+    if (down & kRightShoulder) hide |= down & (kDpadLeft | g_shortcuts.load());  // the press that opens the menu, and shortcuts
     g_hidden = hide;
     pad->buttons = down & ~hide;
     uint32_t triggers = g_hiddenTriggers.load();
@@ -151,6 +151,19 @@ void filter(PadState* pad, uint32_t what) {
 }
 
 void hold(uint32_t what) { g_next |= what; }
+
+uint32_t bitOf(DWORD code) {
+    static const struct { DWORD code; uint32_t bit; } kBits[] = {
+        {VK_GAMEPAD_MENU, 0x1}, {VK_GAMEPAD_VIEW, 0x2}, {VK_GAMEPAD_A, 0x4}, {VK_GAMEPAD_B, 0x8}, {VK_GAMEPAD_X, 0x10},
+        {VK_GAMEPAD_Y, 0x20}, {VK_GAMEPAD_DPAD_UP, 0x40}, {VK_GAMEPAD_DPAD_DOWN, 0x80}, {VK_GAMEPAD_DPAD_LEFT, 0x100},
+        {VK_GAMEPAD_DPAD_RIGHT, 0x200}, {VK_GAMEPAD_LEFT_SHOULDER, 0x400}, {VK_GAMEPAD_RIGHT_SHOULDER, 0x800},
+        {VK_GAMEPAD_LEFT_THUMBSTICK_BUTTON, 0x1000}, {VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON, 0x2000},
+    };
+    for (const auto& b : kBits) if (b.code == code) return b.bit;
+    return 0;
+}
+
+void shortcuts(uint32_t bits) { g_shortcuts = bits; }
 
 void tick(double now) {
     g_what = g_next;

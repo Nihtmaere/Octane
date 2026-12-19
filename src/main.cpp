@@ -39,7 +39,10 @@ void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
-void onPad(DWORD code, bool down) { menu::key(code, down, false); }
+void onPad(DWORD code, bool down) {
+    if (down && !menu::askingKey() && noclip::key(code)) return;
+    menu::key(code, down, false);
+}
 
 void script() {
     const uint32_t hook = getHookVersion();

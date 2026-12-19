@@ -25,6 +25,7 @@ double g_heldNext = 0;
 double g_quietUntil = 0;     // just closed: the press that did it is still down
 std::string g_askWhat;
 std::function<void(int)> g_askDone;
+bool g_askPad = false;       // the ask is for a button on the pad, pressed with R1 / RB held
 
 int g_menuKey = VK_F12;
 float g_x = 0.03f, g_y = 0.06f;
@@ -149,7 +150,6 @@ bool navOf(DWORD code, Nav* nav) {
     }
 }
 
-bool isPad(DWORD code) { return code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; }
 
 void keepKeysFromGame() {
     blockGameInput(VH_BLOCK_PAD_NAV);
@@ -192,7 +192,7 @@ void drawFooter(const Page& p, float y) {
     s_loaded = true;
     drawRect(g_x, y, kWidth, kFootH, kHead);
     gradient(g_x, y, kWidth, 0.002f, 0xFF);
-    if (g_askDone) return drawText("Waiting for a key", g_x + kWidth / 2, y + 0.009f, 0.0175f, kDim, 1);
+    if (g_askDone) return drawText(g_askPad ? "Waiting for a button" : "Waiting for a key", g_x + kWidth / 2, y + 0.009f, 0.0175f, kDim, 1);
     const Row* row = p.rows.empty() || p.rows[size_t(p.cursor)].quiet ? nullptr : &p.rows[size_t(p.cursor)];
     const struct { const char* label; bool works; } hints[4] = {
         {"Move", p.rows.size() > 1},
@@ -323,7 +323,11 @@ void draw() {
     if (!shown) y += kRowH;
     drawFooter(p, y);
     y += kFootH;
-    if (g_askDone) drawHelp("Press the new key for " + g_askWhat + ". Escape leaves it as it is.", y + 0.004f);
+    if (g_askDone && g_askPad) drawHelp(input() == Input::Keyboard ?
+        "Hold RB or R1 on your controller and press a button for " + g_askWhat + ". Escape leaves it as it is, Delete removes it." :
+        "Hold " + padName(VK_GAMEPAD_RIGHT_SHOULDER) + " and press a button for " + g_askWhat + ". " + padName(VK_GAMEPAD_B) +
+        " leaves it as it is, " + padName(VK_GAMEPAD_X) + " removes it.", y + 0.004f);
+    else if (g_askDone) drawHelp("Press the new key for " + g_askWhat + ". Escape leaves it as it is.", y + 0.004f);
     else if (n) drawHelp(p.rows[size_t(p.cursor)].help, y + 0.004f);
 }
 
@@ -394,6 +398,7 @@ void start(Page* first) {
 }
 
 bool isOpen() { return g_open; }
+bool isPad(DWORD code) { return code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; }
 void close() { if (g_open) setOpen(false); }
 void back() {
     if (g_path.size() < 2) return;
@@ -434,6 +439,28 @@ bool askingKey() { return bool(g_askDone); }
 void askKey(const std::string& what, std::function<void(int)> done) {
     g_askWhat = what;
     g_askDone = std::move(done);
+    g_askPad = false;
+}
+
+void askCombo(const std::string& what, std::function<void(int)> done) {
+    askKey(what, std::move(done));
+    g_askPad = true;
+}
+
+bool shoulder() { return g_shoulder; }
+
+std::string padName(int code) {
+    static const struct { int code; const char *xbox, *playStation; } kNames[] = {
+        {VK_GAMEPAD_A, "A", "Cross"}, {VK_GAMEPAD_B, "B", "Circle"}, {VK_GAMEPAD_X, "X", "Square"}, {VK_GAMEPAD_Y, "Y", "Triangle"},
+        {VK_GAMEPAD_DPAD_UP, "D-pad Up", "D-pad Up"}, {VK_GAMEPAD_DPAD_DOWN, "D-pad Down", "D-pad Down"},
+        {VK_GAMEPAD_DPAD_LEFT, "D-pad Left", "D-pad Left"}, {VK_GAMEPAD_DPAD_RIGHT, "D-pad Right", "D-pad Right"},
+        {VK_GAMEPAD_LEFT_SHOULDER, "LB", "L1"}, {VK_GAMEPAD_RIGHT_SHOULDER, "RB", "R1"},
+        {VK_GAMEPAD_LEFT_TRIGGER, "LT", "L2"}, {VK_GAMEPAD_RIGHT_TRIGGER, "RT", "R2"},
+        {VK_GAMEPAD_LEFT_THUMBSTICK_BUTTON, "LS", "L3"}, {VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON, "RS", "R3"},
+        {VK_GAMEPAD_MENU, "Menu", "Options"}, {VK_GAMEPAD_VIEW, "View", "Create"},
+    };
+    for (const auto& n : kNames) if (n.code == code) return pad::playStation() ? n.playStation : n.xbox;
+    return format("Button %d", code);
 }
 
 void key(DWORD code, bool down, bool repeat) {
@@ -445,6 +472,16 @@ void key(DWORD code, bool down, bool repeat) {
     if (g_onPad != isPad(code)) g_refill = true;
     g_onPad = isPad(code);
     if (repeat) return;  // frame() makes its own repeats, the same for keyboard and pad
+    if (g_askDone && g_askPad) {  // a button pressed with R1 held; alone, Circle keeps what there was and Square removes it
+        if (code == VK_GAMEPAD_RIGHT_SHOULDER) return;
+        int answer = code == VK_ESCAPE || (code == VK_GAMEPAD_B && !g_shoulder) ? 0 :
+                     code == VK_DELETE || (code == VK_GAMEPAD_X && !g_shoulder) ? -1 : isPad(code) && g_shoulder ? int(code) : 1;
+        if (answer == 1) return;
+        const auto done = std::move(g_askDone);
+        g_askDone = nullptr;
+        done(answer);
+        return;
+    }
     if (g_askDone) {
         if (isPad(code)) return;
         const auto done = std::move(g_askDone);

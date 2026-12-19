@@ -1710,6 +1710,41 @@ int main(int argc, char** argv) {
     frames(2);
     check(!g_frozen, "and let go when it has");
 
+    // Noclip's combo on the pad: RB held and a button of your choice, with the menu closed.
+    const auto padKey = [](DWORD code, bool down) { g_keys(code, 1, 0, FALSE, FALSE, down ? FALSE : TRUE, down ? FALSE : TRUE); frames(1); };
+    const auto combo = [&](DWORD code) {
+        padKey(VK_GAMEPAD_RIGHT_SHOULDER, true); padKey(code, true); padKey(code, false); padKey(VK_GAMEPAD_RIGHT_SHOULDER, false);
+    };
+    for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+    pick("Player"); pick("Movement"); on("Noclip Combo");
+    check(here() == "Noclip Combo" && drawn("None"), "Noclip Combo: none to begin with");
+    tap(VK_GAMEPAD_A);
+    check(drawn("Waiting for a button"), "it asks for a button");
+    tap(VK_GAMEPAD_Y);
+    check(drawn("Waiting for a button"), "one pressed without RB is no combo");
+    combo(VK_GAMEPAD_DPAD_LEFT);
+    check(said("That one opens the menu") && !drawn("RB + D-pad Left"), "not the menu's own");
+    tap(VK_GAMEPAD_A);
+    combo(VK_GAMEPAD_Y);
+    check(drawn("RB + Y") && drawn("HOME  >  PLAYER  >  MOVEMENT"), "RB + Y, and the menu stays where it was");
+    tap(VK_F12); frames(30);
+    g_held.buttons = 0x820;
+    check(gameSees().buttons == 0x800, "the game gets RB but not the Y");
+    g_held.buttons = 0; gameSees(); g_held = {};
+    padKey(VK_GAMEPAD_RIGHT_SHOULDER, true); padKey(VK_GAMEPAD_Y, true); frames(2);
+    check(g_camOn && g_drawn.empty(), "RB + Y: Noclip on, and the menu stays closed");
+    padKey(VK_GAMEPAD_Y, false); padKey(VK_GAMEPAD_Y, true); padKey(VK_GAMEPAD_Y, false); padKey(VK_GAMEPAD_RIGHT_SHOULDER, false);
+    frames(2);
+    check(!g_camOn, "and off again");
+    tap(VK_GAMEPAD_Y); frames(2);
+    check(!g_camOn, "Y alone does nothing");
+    tap(VK_F12); frames(2);
+    combo(VK_GAMEPAD_Y); frames(2);
+    check(!g_camOn && drawn("HOME  >  PLAYER  >  MOVEMENT"), "nor does the combo while the menu is open");
+    on("Noclip Combo"); tap(VK_GAMEPAD_A); tap(VK_GAMEPAD_X);
+    check(said("Noclip has no combo now") && drawn("None"), "X alone removes it");
+    frames(60);
+
     for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
     pick("Player"); pick("Cash & Bank"); on("Fill Wallet");
     check(drawn("Fill Wallet") && drawn("$146"), "the wallet");
