@@ -54,6 +54,9 @@ void undo() {
 
 }  // namespace
 
+void goToWaypoint() { toWaypoint(); }
+void goBack() { undo(); }
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Teleport";

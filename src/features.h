@@ -6,6 +6,9 @@ namespace player {
 void start();
 menu::Page* page();
 void ammoRows(menu::Page& page);  // Infinite Ammo and No Reload, shown with the weapons
+void healMe();
+void clearWantedLevel();
+bool* godMode();
 void tick(double now);
 }  // namespace player
 
@@ -13,6 +16,7 @@ namespace weapons {
 menu::Page* page();
 bool fillSpare(const Ped& me);  // the spare bullets for the gun in your hands; false: no gun there
 uint32_t held(const Ped& me);   // the weapon in your hands, 0 for none
+void refillAmmo();
 }  // namespace weapons
 
 namespace noclip {
@@ -20,20 +24,31 @@ void start();                   // also frees a player left floating by a plugin
 void rows(menu::Page& page);
 bool flying();
 bool key(DWORD code);           // true: it was Noclip's key, or its combo on the pad
+int keyCode();
+int combo();                    // its pad button, held with R1 / RB; 0: none
+void shortcutRows(menu::Page& page);  // Noclip Key and Noclip Combo
 void tick(double now);
 }  // namespace noclip
 
 namespace vehicle {
 void start();
 menu::Page* page();
+void repairIt();
+void flipIt();
 void tick(double now);
 }  // namespace vehicle
 
 namespace speedo {
 void start();
 menu::Page* page();
+bool metric();                  // the speedometer is in km/h
 void tick(double now);
 }  // namespace speedo
+
+namespace perf {
+menu::Page* page();             // Performance Test: 0-60, 0-100 and the quarter mile
+void tick(double now);
+}  // namespace perf
 
 namespace shop {
 menu::Page* page();
@@ -71,6 +86,8 @@ void tick();
 namespace teleport {
 menu::Page* page();
 bool busy();
+void goToWaypoint();
+void goBack();
 bool toSpot(const Vector3& at, float heading, bool remember);  // exactly there, facing that way. `remember`: Back undoes it
 bool toGround(const Vector3& at);  // onto the ground at x, y, as to a waypoint
 void tick(double now);
@@ -90,6 +107,7 @@ namespace race {
 void start();
 menu::Page* page();
 bool key(DWORD code);           // true: it was the race key
+int keyCode();
 void tick(double now);
 }  // namespace race
 
@@ -104,6 +122,14 @@ void start();
 menu::Page* page();
 void tick(double now);
 }  // namespace world
+
+namespace shortcuts {
+void start();
+menu::Page* page();             // in Settings
+std::string refused(int code, bool pad);  // why it can't be a shortcut; empty: it can
+bool key(DWORD code);           // true: a shortcut's key or combo, run at the next tick
+void tick();
+}  // namespace shortcuts
 
 namespace search {
 void row(menu::Page& home);     // the Search row on Home, and the page it opens

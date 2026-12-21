@@ -248,6 +248,8 @@ bool fillSpare(const Ped& me) {
     return true;
 }
 
+void refillAmmo() { refill(); }
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Weapons";

@@ -158,6 +158,10 @@ void start() {
     config::bind("player.health_regen", &g_regen.on);
 }
 
+void healMe() { heal(); }
+void clearWantedLevel() { clearWanted(); }
+bool* godMode() { return &g_god.on; }
+
 menu::Page* page() {
     static menu::Page s_page, s_wanted, s_movement;
     s_wanted.title = "Wanted Level";

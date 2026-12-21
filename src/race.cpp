@@ -483,6 +483,8 @@ menu::Page* page() {
     return &s_page;
 }
 
+int keyCode() { return g_key; }
+
 bool key(DWORD code) {
     if (!g_key || int(code) != g_key) return false;
     g_keyPressed = true;

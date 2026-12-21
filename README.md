@@ -26,8 +26,10 @@ scratch. It has only been tried on jaxe so far.
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places, out of the way in mod shops and cutscenes
+- **Performance Test** (under Vehicle): 0-60 mph, 0-100 km/h, 0-100 mph and the quarter mile with its speed, from a standstill on the game's clock; your last run and your best in that vehicle
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
 - **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, and Back To Before
+- **Shortcuts** (in Settings): teleport to the waypoint and back, repair, flip upright, heal, clear wanted, refill ammo and god mode on a key, or on R1 / RB + a button you pick, with the menu closed
 - **Settings:** the menu key and place, and Reset to Default (your garage, outfits, saved places, races, favorites and training stay)
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
   completed by it, and the items of paid editions are left alone.

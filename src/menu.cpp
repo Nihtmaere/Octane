@@ -448,6 +448,7 @@ void askCombo(const std::string& what, std::function<void(int)> done) {
 }
 
 bool shoulder() { return g_shoulder; }
+int menuKey() { return g_menuKey; }
 
 std::string padName(int code) {
     static const struct { int code; const char *xbox, *playStation; } kNames[] = {

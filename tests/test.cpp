@@ -869,7 +869,7 @@ int main(int argc, char** argv) {
         pick("Search");
         check(field("Type a name") && drawn("Type part of a name") && drawn("HOME  >  SEARCH"), "Search: a field, and no list until you type");
         for (const char c : std::string("GOD")) tap(DWORD(c));
-        check(here() == "God Mode" && drawn("1 found"), "typing finds a row of another page, and the cursor is on it");
+        check(here() == "God Mode" && drawn("2 found"), "typing finds a row of another page, and the cursor is on it (its shortcut is the second)");
         tap(VK_RETURN);
         check(drawn("ON"), "Enter switches it right there");
         tap(VK_RETURN);
@@ -1550,7 +1550,45 @@ int main(int argc, char** argv) {
     check(drawn("PEAK 0"), "until you reset it");
     on("Speedometer"); tap(VK_LEFT); frames(2);
     check(!drawn("MPH"), "and it can be switched off");
-    g_inCar = false;
+    on("Speedometer"); tap(VK_RIGHT);
+    tap(VK_BACK);
+
+    // Performance Test: a car that gains 5 m/s every second, on the game's clock (16 ms a frame).
+    const auto launch = [](float seconds, float gain) {
+        for (int i = 0; i < int(seconds * 1000 / 16); ++i) {
+            g_clock += 16;
+            g_carSpeed = std::max(0.f, g_carSpeed + gain * 0.016f);
+            frames(1);
+        }
+    };
+    pick("Performance Test");
+    if (pictures) picture("performance_test");
+    g_carSpeed = 10; pick("Start Test"); launch(0.05f, 0);
+    check(said("Performance test: stop, close the menu, then go flat out") && drawn("STOP TO START THE TEST"), "Start Test waits for you to stop");
+    g_carSpeed = 0; launch(0.05f, 0);
+    check(drawn("READY   GO FLAT OUT"), "then says go");
+    launch(6, 5);
+    check(drawn("0-60 mph   5.30 s") && drawn("0-100 km/h   5.49 s") && drawn("0-100 mph   -") && drawn("1/4 mile   312 m to go"),
+          "0-60 mph and 0-100 km/h on the way, timed from the frame the car moves");
+    if (pictures) picture("performance_test_running");
+    launch(8, 5);
+    check(drawn("RESULT") && drawn("0-100 mph   8.88 s") && drawn("1/4 mile   12.62 s at 142 mph"), "it ends at the quarter mile, with the speed there");
+    check(drawn("12.62 s, 142 mph"), "and the page shows the run");
+    if (pictures) picture("performance_test_result");
+    g_carSpeed = 0; g_clock += 11000; frames(2);
+    check(!drawn("RESULT"), "the result goes after a while");
+    pick("Start Test"); launch(0.05f, 0);
+    launch(21, 2);
+    check(drawn("PERFORMANCE TEST") && drawn("0-100 mph   -"), "a slow car past the line: it keeps timing until 100 mph");
+    launch(1.5f, -3);
+    check(drawn("RESULT") && drawn("0-100 mph   -") && drawn("1/4 mile   19.90 s at 90 mph"), "until you lift off");
+    check(drawn("19.90 s, 90 mph") && drawn("12.62 s, 142 mph"), "Last Run has the slow run, Best In This Vehicle keeps the quick one");
+    g_carSpeed = 0; g_clock += 11000; frames(2);
+    pick("Start Test"); launch(0.05f, 0);
+    launch(3, 10);
+    g_inCar = false; launch(0.05f, 0);
+    check(said("Performance test stopped: you left the vehicle") && !drawn("PERFORMANCE TEST"), "getting out stops it");
+    g_carSpeed = 0;
     tap(VK_BACK); tap(VK_BACK);
 
     g_pos = game::vec(1, 2, 3);
@@ -1762,6 +1800,48 @@ int main(int argc, char** argv) {
     on("Noclip Combo"); tap(VK_GAMEPAD_A); tap(VK_GAMEPAD_X);
     check(said("Noclip has no combo now") && drawn("None"), "X alone removes it");
     frames(60);
+
+    {  // Shortcuts, in Settings
+        const auto saidAfter = [](size_t from, const char* text) {
+            for (size_t i = from; i < g_said.size(); ++i) if (g_said[i] == text) return true;
+            return false;
+        };
+        for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+        pick("Settings"); pick("Shortcuts");
+        check(drawn("Noclip Key") && drawn("Repair Vehicle") && drawn("Flip Upright") && drawn("To Waypoint"), "Shortcuts: Noclip's and the rest");
+        on("God Mode");
+        tap(VK_GAMEPAD_A); combo(VK_GAMEPAD_Y);
+        check(drawn("RB + Y"), "God Mode on RB + Y");
+        if (pictures) picture("shortcuts");
+        on("Noclip Combo"); tap(VK_GAMEPAD_A); combo(VK_GAMEPAD_Y);
+        check(said("God Mode has that combo"), "two can't share a combo");
+        on("Heal"); tap(VK_GAMEPAD_A); combo(VK_GAMEPAD_Y);
+        check(said("God Mode has that combo"), "nor two of the list");
+        tap(VK_F12); frames(2);
+        size_t from = g_said.size();
+        combo(VK_GAMEPAD_Y); frames(2);
+        check(saidAfter(from, "God Mode on") && *player::godMode() && g_drawn.empty(), "RB + Y with the menu closed: God Mode on");
+        combo(VK_GAMEPAD_Y); frames(2);
+        check(saidAfter(from, "God Mode off") && !*player::godMode(), "and off");
+        tap(VK_F12); frames(2);
+        on("To Waypoint");
+        tap(VK_RETURN); tap(VK_F12);
+        check(said("That key opens the menu"), "a key: not the menu's");
+        tap(VK_RETURN); tap(VK_PRIOR);
+        check(said("That's Noclip's key"), "nor Noclip's");
+        tap(VK_RETURN); tap(VK_F5);
+        check(drawn("F5"), "To Waypoint on F5");
+        tap(VK_F12); frames(2);
+        from = g_said.size();
+        g_waypoint = false; tap(VK_F5); frames(2);
+        check(saidAfter(from, "Set a waypoint on the map first") && g_drawn.empty(), "F5 with the menu closed runs it");
+        tap(VK_F12); frames(2);
+        on("To Waypoint"); tap(VK_RETURN); tap(VK_DELETE);
+        check(said("To Waypoint has no key now"), "Delete removes it");
+        on("God Mode"); tap(VK_GAMEPAD_A); tap(VK_GAMEPAD_X);
+        check(said("God Mode has no combo now"), "and Square or X the combo");
+        frames(60);
+    }
 
     for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
     pick("Player"); pick("Cash & Bank"); on("Fill Wallet");

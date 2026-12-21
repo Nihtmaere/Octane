@@ -153,8 +153,21 @@ void rows(menu::Page& p) {
     };
     p.toggle("Noclip", &g_on, std::string("The camera flies through walls, and you follow when you switch it off. ") + kHow[int(menu::input())]);
     p.number("Noclip Speed", &g_speed, 5.f, 200.f, 5.f, "%.0f m/s", "How fast you fly. Faster is four times this.");
+    shortcutRows(p);
+}
+
+int keyCode() { return g_key; }
+int combo() { return g_combo; }
+
+void shortcutRows(menu::Page& p) {
     p.button("Noclip Key", "Switches Noclip on and off without the menu.", [] {
-        menu::askKey("Noclip", [](int code) { if (code) g_key = code; });
+        menu::askKey("Noclip", [](int code) {
+            if (!code || code == g_key) return;
+            if (code == menu::menuKey()) return say("That key opens the menu");
+            const std::string why = shortcuts::refused(code, false);
+            if (!why.empty()) return say(why);
+            g_key = code;
+        });
     }).value = [] { return menu::keyName(g_key); };
     p.button("Noclip Combo", "Hold " + menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " and press a button of your choice to switch "
              "Noclip on and off with the menu closed. The game doesn't get that button.", [] {
@@ -163,6 +176,8 @@ void rows(menu::Page& p) {
             if (!code) return;
             if (code == VK_GAMEPAD_DPAD_LEFT) return say("That one opens the menu");
             if (code == VK_GAMEPAD_MENU || !guard::bitOf(DWORD(code))) return say("That button can't be part of a combo");
+            const std::string why = shortcuts::refused(code, true);
+            if (!why.empty() && code != g_combo) return say(why);
             g_combo = code;
         });
     }).value = [] { return g_combo ? menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " + " + menu::padName(g_combo) : std::string("None"); };
@@ -176,7 +191,6 @@ bool key(DWORD code) {
 }
 
 void tick(double time) {
-    guard::shortcuts(guard::bitOf(DWORD(g_combo)));
     static double s_frame = 0;
     const double frame = s_frame > 0 ? time - s_frame : 0;
     s_frame = time;

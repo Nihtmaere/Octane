@@ -73,6 +73,8 @@ void start() {
     config::bind("speedometer.up", &g_up, -100, 100);
 }
 
+bool metric() { return g_unit == 1; }
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Speedometer";

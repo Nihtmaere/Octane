@@ -25,6 +25,7 @@ void fillHome(menu::Page& p) {
 
 void fillSettings(menu::Page& p) {
     menu::fillSettings(p);
+    p.open("Shortcuts", shortcuts::page(), "Teleport, repair, heal and more on a key, or on R1 / RB + a button, with the menu closed.").fresh = "shortcuts";
     p.text("Octane", [] { return std::string(OCTANE_VERSION); });
     const uint32_t hook = getHookVersion();
     p.text("ViceHook", [hook] { return format("%u.%u.%u", hook >> 16, (hook >> 8) & 255, hook & 255); });
@@ -35,12 +36,12 @@ void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     const bool press = !isUp && !wasDown;
     const bool typed = menu::types(code);  // a letter for the search isn't a key to fly with
     hook::setKeyDown(int(code), !isUp && !typed);
-    if (press && !typed && !menu::askingKey() && (noclip::key(code) || race::key(code))) return;
+    if (press && !typed && !menu::askingKey() && (noclip::key(code) || race::key(code) || shortcuts::key(code))) return;
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
 void onPad(DWORD code, bool down) {
-    if (down && !menu::askingKey() && noclip::key(code)) return;
+    if (down && !menu::askingKey() && (noclip::key(code) || shortcuts::key(code))) return;
     menu::key(code, down, false);
 }
 
@@ -58,6 +59,7 @@ void script() {
     noclip::start();
     cash::start();
     vehicle::start();
+    shortcuts::start();
     spawner::start();
     speedo::start();
     race::start();
@@ -79,6 +81,8 @@ void script() {
             cash::tick(now);
             vehicle::tick(now);
             speedo::tick(now);
+            perf::tick(now);
+            shortcuts::tick();
             teleport::tick(now);
             race::tick(now);
             story::tick(now);

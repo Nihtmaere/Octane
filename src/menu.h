@@ -89,6 +89,7 @@ bool askingKey();
 // The same for a button on the pad, held with R1 / RB: hands over its key code, 0 when cancelled and -1 when removed.
 void askCombo(const std::string& what, std::function<void(int)> done);
 bool shoulder();                             // R1 / RB is held
+int menuKey();                               // the key that opens the menu
 bool isPad(DWORD code);                      // a key code of a pad button
 std::string padName(int code);               // a pad button as the pad in use names it
 // The search of the whole menu is filling pages only to read their rows: a fill starts no work of its own while this is true.

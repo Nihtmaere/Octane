@@ -254,10 +254,13 @@ void start() {
     config::bind("vehicle.brake_power", &g_brakes, 0, 6);
 }
 
+void repairIt() { repair(); }
+void flipIt() { flip(); }
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move", "wash"};
+    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move", "wash", "perf"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Wash", "Cleans it inside and out: dust, mud and blood. Damage stays.", wash).fresh = "wash";
@@ -270,6 +273,7 @@ menu::Page* page() {
         p.toggle("Infinite Boost", &g_boost.on, "Nitrous never runs out, in any vehicle that has it. The Mod Shop fits it, under Performance.").fresh = "boost";
         p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
         p.open("Speedometer", speedo::page(), "A dial with your speed.");
+        p.open("Performance Test", perf::page(), "Times 0-60 mph, 0-100 km/h, 0-100 mph and the quarter mile from a standstill.").fresh = "perf";
     };
     return &s_page;
 }
