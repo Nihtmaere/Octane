@@ -24,10 +24,20 @@ jobs:
           cp vicehook/LICENSE.txt dist/licenses/ViceHook.txt
           cp vicehook/NOTICE.txt dist/licenses/ViceHook-contains.txt
           cp sdk/LICENSE-nativedb dist/licenses/NativeDB.txt
+          # For VISE, which has a ViceHook of its own: two of them in one game clash.
+          mkdir -p dist-vise/plugins dist-vise/licenses
+          cp -r data/Octane dist-vise/plugins/Octane
+          cp build/Release/Octane.asi dist-vise/plugins/
+          cp README.md LICENSE CREDITS.md dist-vise/
+          cp sdk/LICENSE-nativedb dist-vise/licenses/NativeDB.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Octane
           path: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Octane-VISE
+          path: dist-vise
 
   # A version without "-dev" gets a draft release with the download. A draft is only seen by the owner, and publishing it
   # makes the tag. A version that is already published is left alone.
@@ -45,6 +55,10 @@ jobs:
         with:
           name: Octane
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: Octane-VISE
+          path: dist-vise
       - name: Draft the release
         run: |
           version=$(sed -n 's/.*OCTANE_VERSION "\(.*\)".*/\1/p' src/version.h)
@@ -53,5 +67,6 @@ jobs:
           if [ "$state" = false ]; then echo "v$version is already published"; exit 0; fi
           if [ "$state" = true ]; then gh release delete "v$version" --yes; fi
           (cd dist && zip -qr "../Octane-$version.zip" .)
-          gh release create "v$version" "Octane-$version.zip" --draft --target "$GITHUB_SHA" \
+          (cd dist-vise && zip -qr "../Octane-$version-VISE.zip" .)
+          gh release create "v$version" "Octane-$version.zip" "Octane-$version-VISE.zip" --draft --target "$GITHUB_SHA" \
             --title "Octane $version" --notes-file "release/$version.md"

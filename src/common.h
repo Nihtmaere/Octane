@@ -43,6 +43,10 @@ struct Timer {
 // Functions newer than the oldest ViceHook Octane runs on. Each one says whether it was there.
 namespace hook {
 std::wstring homeIn(std::wstring folder);  // Octane's own files, from where ViceHook is: there, if that is Octane's folder, or in Octane beside it
+// Those of the two folders that has them. VISE keeps its ViceHook.dll in the folder above its plugins, so there it is Octane.asi's.
+std::wstring homeOf(const std::wstring& hook, const std::wstring& plugin);
+std::string pictureIn(const std::wstring& home, const std::wstring& hook, const std::string& file);  // ViceHook looks beside itself
+std::string name();             // ViceHook's version, and whether it is the one VISE brings
 int picture(const std::string& file);      // createTexture for a picture of Octane's own, such as "icons\\star.png"
 std::wstring home();            // the same for this game, with the closing backslash
 std::wstring folder();          // where ViceHook.dll is, with the closing backslash (plugins run from a temporary copy)

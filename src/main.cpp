@@ -27,8 +27,7 @@ void fillSettings(menu::Page& p) {
     menu::fillSettings(p);
     p.open("Shortcuts", shortcuts::page(), "Teleport, repair, heal and more on a key, or on R1 / RB + a button, with the menu closed.").fresh = "shortcuts";
     p.text("Octane", [] { return std::string(OCTANE_VERSION); });
-    const uint32_t hook = getHookVersion();
-    p.text("ViceHook", [hook] { return format("%u.%u.%u", hook >> 16, (hook >> 8) & 255, hook & 255); });
+    p.text("ViceHook", hook::name);
 }
 
 // On ViceHook's script thread, where natives may not be called: the keys are only remembered here.
@@ -46,9 +45,7 @@ void onPad(DWORD code, bool down) {
 }
 
 void script() {
-    const uint32_t hook = getHookVersion();
-    note(format("Octane %s on ViceHook %u.%u.%u, game build %u", OCTANE_VERSION, hook >> 16, (hook >> 8) & 255, hook & 255,
-                getGameVersion()));
+    note(format("Octane %s on ViceHook %s, game build %u", OCTANE_VERSION, hook::name().c_str(), getGameVersion()));
     g_home.title = "Home";
     g_home.fill = fillHome;
     g_settings.title = "Settings";

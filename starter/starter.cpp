@@ -33,7 +33,7 @@ bool load(const wchar_t* file, const char* name) {
 
 // Another mod brought a ViceHook of its own. Two in one game would both change the same functions, so Octane joins that one.
 void join() {
-    note("another ViceHook is in the mods folder: Octane uses that one");
+    note("another ViceHook is in the mods folder or already running: Octane uses that one");
     HMODULE hook = nullptr;
     for (int i = 0; i < 600 && !hook; ++i) {  // up to a minute: the layer loads its mods one after the other
         hook = GetModuleHandleW(L"ViceHook.dll");

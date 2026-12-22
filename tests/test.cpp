@@ -836,6 +836,28 @@ int main(int argc, char** argv) {
     check(hook::homeIn(L"C:\\jaxe\\mods\\") == L"C:\\jaxe\\mods\\Octane\\" && hook::homeIn(L"C:\\jaxe\\mods\\octane\\") == L"C:\\jaxe\\mods\\octane\\" &&
               hook::homeIn(L"C:\\My Octane\\") == L"C:\\My Octane\\Octane\\",
           "its files are in the same folder with ViceHook inside it or beside it");
+    {   // VISE: ViceHook.dll in the runner's folder, Octane.asi in plugins. An accent in the path, as a Windows user's name may have
+        namespace fs = std::filesystem;
+        const fs::path root = fs::path(hook::folder()) / L"vis\u00E9";
+        fs::remove_all(root);
+        fs::create_directories(root / L"plugins\\Octane");
+        const std::wstring vise = root.wstring() + L"\\", plugins = vise + L"plugins\\";
+        check(hook::homeOf(vise, plugins) == vise + L"Octane\\", "without its files anywhere, Octane looks beside ViceHook");
+        std::ofstream(root / L"plugins\\Octane\\clothes.txt") << "# test\n";
+        const std::wstring home = hook::homeOf(vise, plugins);
+        check(home == plugins + L"Octane\\", "on VISE its files are the ones beside Octane.asi");
+        const std::string file = hook::pictureIn(home, vise, "icons\\star.png");
+        check(file.size() > 40 && file[1] == ':' && file.find("vis\xC3\xA9\\plugins\\Octane\\icons\\star.png") != std::string::npos,
+              "and ViceHook is told the pictures' full path, in UTF-8");
+        fs::create_directories(root / L"Octane");
+        std::ofstream(root / L"Octane\\clothes.txt") << "# test\n";
+        check(hook::homeOf(vise, plugins) == vise + L"Octane\\", "files beside ViceHook come first, as before");
+        check(hook::homeOf(L"C:\\jaxe\\mods\\Octane\\", L"C:\\Temp\\copy\\") == L"C:\\jaxe\\mods\\Octane\\", "a plugin run from a copy changes nothing");
+        check(hook::pictureIn(L"C:\\m\\Octane\\", L"C:\\m\\Octane\\", "a.png") == "a.png" &&
+                  hook::pictureIn(L"C:\\m\\Octane\\", L"C:\\m\\", "a.png") == "Octane\\a.png",
+              "pictures on ViceHook are found as before");
+        fs::remove_all(root);
+    }
     const uint32_t jason = joaat("jason");
     check(jason == 0x257E5BACu && joaat("LUCIA") == 0x2FE5AF54u, "the game's name hash");
     g_score[jason] = -26;

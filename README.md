@@ -39,6 +39,12 @@ scratch. It has only been tried on jaxe so far.
 on jaxe that is Tools > Open Mods Folder. ViceHook is included. Updating jaxe leaves Octane alone, and so does jaxe's Kerosene switch:
 leave that one Off, as Octane and Kerosene would change the same things. The same goes for Octane 1.x, which used Kerosene's place.
 
+**On [VISE](https://github.com/letilav0/VISE) (from Octane 2.2.0 on; not tried in the game yet):** use the `VISE` download instead, and copy what is in its `plugins` folder
+(`Octane.asi` and the `Octane` folder) into VISE's `plugins` folder, beside the program that runs the game. Don't add a `ViceHook.dll`: VISE has its
+own, and two in one game clash. For the same reason, take Octane out of the `mods` folder if you had it there, but copy your own files from
+`mods\Octane` first (`settings.ini`, `outfits.txt`, `garage.txt`, `races.txt`, `saved_places.txt`, `training_before.txt`, `wearing.txt`). `enable_overlay` has to be `true`
+in `vise.ini`. VISE's own menu can open on RB + D-pad Left too: change it there, or install VISE without its menu. If Octane doesn't show up, `vise.log` says why.
+
 Your settings are in `Octane\settings.ini`. If Octane doesn't show up, `Octane\start.log` and `Octane\ViceHook.log` say why. Use a
 ViceHook of your own? Octane joins the one in the `mods` folder, or put `Octane.asi` and the `Octane` folder beside it and leave out `Octane.dll`.
 

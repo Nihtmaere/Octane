@@ -79,22 +79,55 @@ double seconds() {  // GetTickCount64 only moves every 16 ms: too coarse for any
 
 namespace hook {
 
-std::wstring folder() {
+namespace {
+std::wstring folderOf(HMODULE module) {
     wchar_t path[MAX_PATH] = L"";
-    const DWORD n = GetModuleFileNameW(GetModuleHandleW(L"ViceHook.dll"), path, MAX_PATH);
+    const DWORD n = GetModuleFileNameW(module, path, MAX_PATH);
     std::wstring s(path, n);
     const size_t slash = s.find_last_of(L"\\/");
     return slash == std::wstring::npos ? std::wstring() : s.substr(0, slash + 1);
 }
+
+std::wstring ownFolder() {
+    static const char s_here = 0;
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&s_here), &self);
+    return folderOf(self);
+}
+}  // namespace
+
+std::wstring folder() { return folderOf(GetModuleHandleW(L"ViceHook.dll")); }
 
 std::wstring homeIn(std::wstring folder) {
     const std::wstring own = L"\\Octane\\";
     const bool inside = folder.size() >= own.size() && _wcsicmp(folder.c_str() + folder.size() - own.size(), own.c_str()) == 0;
     return inside ? folder : folder + L"Octane\\";
 }
-std::wstring home() { return homeIn(folder()); }
-int picture(const std::string& file) {  // ViceHook looks beside itself
-    return createTexture((home() == folder() ? file : "Octane\\" + file).c_str());
+std::wstring homeOf(const std::wstring& hook, const std::wstring& plugin) {
+    const std::wstring beside = homeIn(hook), own = homeIn(plugin);
+    const auto there = [](const std::wstring& home) { return GetFileAttributesW((home + L"clothes.txt").c_str()) != INVALID_FILE_ATTRIBUTES; };
+    return !there(beside) && there(own) ? own : beside;
+}
+std::wstring home() {
+    static const std::wstring s_home = homeOf(folder(), ownFolder());
+    return s_home;
+}
+std::string pictureIn(const std::wstring& home, const std::wstring& hook, const std::string& file) {
+    if (home == hook) return file;
+    if (home == homeIn(hook)) return "Octane\\" + file;
+    const int size = WideCharToMultiByte(CP_UTF8, 0, home.c_str(), int(home.size()), nullptr, 0, nullptr, nullptr);
+    std::string full(size_t(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, home.c_str(), int(home.size()), full.data(), size, nullptr, nullptr);
+    return full + file;
+}
+int picture(const std::string& file) { return createTexture(pictureIn(home(), folder(), file).c_str()); }
+
+std::string name() {
+    const uint32_t v = getHookVersion();
+    const HMODULE dll = GetModuleHandleW(L"ViceHook.dll");
+    const bool vise = dll && GetProcAddress(dll, "vise_compat_vicehook_init");
+    return format("%u.%u.%u%s", v >> 16, (v >> 8) & 255, v & 255, vise ? " (VISE)" : "");
 }
 
 namespace {
