@@ -66,6 +66,7 @@ void script() {
     story::start();
     unlocks::start();
     world::start();
+    wardrobe::start();
     config::load();
     bool greeted = false;
     for (;;) {

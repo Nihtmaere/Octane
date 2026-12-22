@@ -34,7 +34,7 @@ uint32_t place(uint32_t item) {
     switch (item) {
         case 0x110: return joaat("hoodies");
         case 0x120: return joaat("dress");
-        case 0x202: case 0x820C4204: return joaat("pants");
+        case kPants: case 0x202: case 0x820C4204: return joaat("pants");
         case kShoes: return joaat("shoes");
         case 0x401: case 0x402: return joaat("hats");
         case kHair: case 0x901: return joaat("hair");
@@ -182,6 +182,7 @@ int g_moves = 0;
 Vector3 g_look, g_eye, g_camAt, g_camTo;
 bool g_camOn = false;
 const Entity kMe{0x11, 0x22}, kCar{0x33, 0x44};
+Entity g_self = kMe;  // who you are: another after a load
 std::vector<uint32_t> g_parts = {1, 2, 3, 0x8BC8BE8D};  // on every vehicle: a hood, a paint of two layers, a tracker
 std::vector<uint32_t> g_carried;  // handguns, at most two
 uint32_t g_hand = 0;
@@ -327,7 +328,7 @@ void stubs() {
         std::memcpy(reinterpret_cast<void*>(a[3]), &y, 4);
         r[0] = away > 1;
     };
-    n[0x6471F11FF69D8A77ull] = [](const Cells&, uint64_t* r) { give(r, kMe); };
+    n[0x6471F11FF69D8A77ull] = [](const Cells&, uint64_t* r) { give(r, g_self); };
     n[0xE5D157829F6B52FEull] = [](const Cells&, uint64_t* r) { give(r, g_inCar ? g_ride : Entity{}); };
     n[0xD1F0E9882BD42914ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x3BD903475A3C78C9ull] = [](const Cells& a, uint64_t*) { (arg<Entity>(a, 0) == kMe ? g_godMe : g_godCar) = a[2] != 0; };
@@ -1311,7 +1312,7 @@ int main(int argc, char** argv) {
     check(wears(0x120) && !wears(0x102) && !wears(body::kPants) && wears(body::kShoes), "a dress replaces the top and the pants");
     tap(VK_BACK); pick("Hoodies");
     body::g_stuck = 0x110;
-    tap(VK_RETURN); frames(300);
+    tap(VK_RETURN); frames(500);
     check(wears(0x820C4204) && !wears(0x110), "a hoodie that the game refuses");
     body::g_stuck = 0;
     tap(VK_RETURN); frames(90);
@@ -1366,6 +1367,30 @@ int main(int argc, char** argv) {
     pick("My Outfits");
     check(drawn("JASON'S OUTFITS (2)"), "and his outfits are there");
     tap(VK_BACK);
+    const auto wearing = [](const char* text) {
+        std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\wearing.txt"), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {}).find(text) != std::string::npos;
+    };
+    pick("Keep My Clothes On"); frames(3);
+    check(drawn("Keep My Clothes On") && wearing("Jason|") && wearing("00000201:"), "Keep My Clothes On keeps what you wear now");
+    pick("Pants"); tap(VK_RETURN); pick("Black"); frames(90);
+    check(wears(0x202) && wearing("00000202:") && !wearing("00000201:"), "a change here is what's kept");
+    tap(VK_BACK); tap(VK_BACK);
+    const std::vector<look::Worn> dressed = body::g_on;
+    body::g_on = {{body::kHair, joaat("hair"), 0}, {body::kTee, joaat("tshirts"), 7}, {body::kPants, joaat("pants"), 0}, {body::kShoes, joaat("shoes"), 0}};
+    g_self = {0x55, 0x66};  // a load: the game makes you anew, in its clothes
+    frames(60);
+    check(wears(body::kPants) && !wears(0x202), "not straight away: the game shows you first");
+    frames(300);
+    check(wears(0x202) && !wears(body::kPants) && said("Kept your clothes on"), "after a load, the kept clothes go back on");
+    g_self = kMe; frames(300);
+    check(wears(0x202), "and stay when nothing changed");
+    pick("Keep My Clothes On");
+    body::g_on = {{body::kHair, joaat("hair"), 0}, {body::kTee, joaat("tshirts"), 7}, {body::kPants, joaat("pants"), 0}, {body::kShoes, joaat("shoes"), 0}};
+    g_self = {0x55, 0x66}; frames(300);
+    check(wears(body::kPants) && !wears(0x202), "switched off, the game's clothes stay");
+    g_self = kMe; frames(3);
+    (void)dressed;
     tap(VK_BACK);
 
     const auto garage = [] {

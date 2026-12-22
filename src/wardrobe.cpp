@@ -1,7 +1,8 @@
 // Octane - Wardrobe: every piece of clothing in the game and most of the barber's, on you at once, and outfits you save.
 // Jason and Lucia each have their own: you only see the one of who you play.
 // Octane\clothes.txt has the pieces, Octane\outfits.txt the outfits. The safe house's own wardrobe is left alone, so the game dresses
-// you its way again when it makes you anew: after a load, for some missions, or when you change clothes there.
+// you its way again when it makes you anew: after a load, for some missions, or when you change clothes there. Keep My Clothes On
+// puts back, then, what you last put on here (Octane\wearing.txt).
 #include "features.h"
 #include "look.h"
 #include "race_logic.h"
@@ -199,6 +200,44 @@ Outfit clothesOf(const std::vector<look::Worn>& on, bool man) {
 struct Before { Ped ped; Outfit clothes; };
 Before g_before[2];
 
+// ---- Keep My Clothes On: what each had on after the last change here, {Lucia, Jason} -------------------------------------------
+bool g_keep = false;
+Outfit g_kept[2];
+std::string piecesText(const Outfit& o) {
+    std::string out;
+    for (size_t i = 0; i < o.pieces.size(); ++i) out += format(i ? ",%08X:%08X" : "%08X:%08X", o.pieces[i].first, o.pieces[i].second);
+    return out;
+}
+void readPieces(const std::string& cell, Outfit& o) {
+    for (const std::string& piece : race::logic::cut(cell, ',')) {
+        char* end = nullptr;
+        const uint32_t item = uint32_t(std::strtoul(piece.c_str(), &end, 16));
+        if (item) o.pieces.push_back({item, *end == ':' ? uint32_t(std::strtoul(end + 1, nullptr, 16)) : 0});
+    }
+}
+void readKept() {
+    std::ifstream in(std::filesystem::path(hook::home() + L"wearing.txt"), std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::vector<std::string> cells = race::logic::cut(line, '|');
+        if (line.empty() || line[0] == '#' || cells.size() < 2) continue;
+        Outfit o;
+        o.man = cells[0] == "Jason";
+        readPieces(cells[1], o);
+        if (!o.pieces.empty()) g_kept[o.man] = o;
+    }
+}
+// After a change here: what you wear now is what comes back.
+void changed(const Ped& me) {
+    if (!g_keep) return;
+    const bool man = asJason();
+    g_kept[man] = clothesOf(look::on(me), man);
+    std::string out = "# What Keep My Clothes On puts back: Jason or Lucia|item:pack,...\n";
+    for (int i = 1; i >= 0; --i)
+        if (!g_kept[i].pieces.empty()) out += std::string(i ? "Jason|" : "Lucia|") + piecesText(g_kept[i]) + "\n";
+    if (!keep(hook::home() + L"wearing.txt", out)) say("Couldn't save wearing.txt");
+}
+
 // Only in a later:: job, as everything below. Waits until every piece is loaded; which ones never were.
 Ids fetch(const std::vector<look::Key>& keys) {
     const double start = seconds();
@@ -215,32 +254,57 @@ Ids fetch(const std::vector<look::Key>& keys) {
     }
 }
 
-// Takes `clears` off and puts the pieces on. What isn't on after that; everything is put back if that's all of them.
+// Puts the pieces on, and takes off what is in `clears` but isn't one of them. The new pieces go on first, over the old ones, and
+// only then do the old ones come off one by one: taking a whole place off first left a body bare for a moment, and when the game
+// got to it late it took the new pieces off too (seen in game, 2026-12-21). Only a piece the game won't put over another gets
+// its place cleared first. What isn't on after that; everything is put back if that's all of them.
 Ids change(const Ped& me, const std::vector<look::Key>& keys, const Ids& clears) {
     const std::vector<look::Worn> before = look::on(me);
-    Ids off;
-    for (const look::Worn& w : before) if (has(clears, w.category) && !has(off, w.category)) off.push_back(w.category);
-    look::clear(me, off);
-    for (const double start = seconds(); !off.empty() && seconds() - start < 1;) {
-        WAIT(0);
-        const std::vector<look::Worn> now = look::on(me);
-        if (std::none_of(now.begin(), now.end(), [&](const look::Worn& w) { return has(off, w.category); })) break;
+    const auto isNew = [&](uint32_t item) { return std::any_of(keys.begin(), keys.end(), [item](const look::Key& k) { return k.item == item; }); };
+    Ids old, places;
+    for (const look::Worn& w : before) {
+        if (!has(clears, w.category) || isNew(w.item)) continue;
+        if (!has(old, w.item)) old.push_back(w.item);
+        if (!has(places, w.category)) places.push_back(w.category);
     }
-    for (const look::Key& k : keys) look::putOn(me, k);
-    Ids missing;
-    for (const double start = seconds(); seconds() - start < 3;) {
+    const auto putAll = [&](double wait) {
+        const std::vector<look::Worn> there = look::on(me);
+        for (const look::Key& k : keys) if (!wears(there, k.item)) look::putOn(me, k);
+        Ids missing;
+        for (const double start = seconds(); seconds() - start < wait;) {
+            WAIT(0);
+            const std::vector<look::Worn> now = look::on(me);
+            missing.clear();
+            for (const look::Key& k : keys) if (!wears(now, k.item)) missing.push_back(k.item);
+            if (missing.empty()) break;
+        }
+        return missing;
+    };
+    Ids missing = putAll(2);
+    bool cleared = false;
+    if (!missing.empty() && !places.empty()) {
+        cleared = true;
+        look::clear(me, places);
+        for (const double start = seconds(); seconds() - start < 2;) {
+            WAIT(0);
+            const std::vector<look::Worn> now = look::on(me);
+            if (std::none_of(now.begin(), now.end(), [&](const look::Worn& w) { return has(places, w.category) && !isNew(w.item); })) break;
+        }
+        missing = putAll(3);
+    }
+    for (const uint32_t item : old) look::takeOff(me, item);
+    for (const double start = seconds(); !old.empty() && seconds() - start < 2;) {
         WAIT(0);
         const std::vector<look::Worn> now = look::on(me);
-        missing.clear();
-        for (const look::Key& k : keys) if (!wears(now, k.item)) missing.push_back(k.item);
-        if (missing.empty()) break;
+        if (std::none_of(now.begin(), now.end(), [&](const look::Worn& w) { return has(old, w.item); })) break;
     }
     if (!keys.empty() && missing.size() == keys.size())
         for (const look::Worn& w : before) {
             look::Key k;
-            if (has(off, w.category) && look::key(w.item, w.pack, &k)) look::putOn(me, k);
+            if (has(clears, w.category) && !isNew(w.item) && look::key(w.item, w.pack, &k)) look::putOn(me, k);
         }
-    note(format("wardrobe: %d pieces, %d categories cleared, %d not on", int(keys.size()), int(off.size()), int(missing.size())));
+    note(format("wardrobe: %d pieces, %d taken off, %d not on%s", int(keys.size()), int(old.size()), int(missing.size()),
+                cleared ? ", their places cleared first" : ""));
     return missing;
 }
 
@@ -284,6 +348,7 @@ void putOn(uint32_t item) {
         for (const look::Worn& w : now)
             if (w.item && w.item != item && has(places, w.category) && !has(Ids{kPlainTop[man], kPlainPants[man]}, w.item)) look::takeOff(me, w.item);
     }
+    changed(me);
     say(style->name + " is on");
 }
 
@@ -293,13 +358,15 @@ void takeOff(uint32_t item) {
     look::takeOff(me, item);
     for (const double start = seconds(); seconds() - start < 2;) {
         WAIT(0);
-        if (!wears(look::on(me), item)) return say("Took off " + nameOf(item));
+        if (wears(look::on(me), item)) continue;
+        changed(me);
+        return say("Took off " + nameOf(item));
     }
     say(nameOf(item) + " doesn't come off");
 }
 
-// Every piece of clothing as in the outfit: what isn't in it comes off.
-void wear(const Outfit& o) {
+// Every piece of clothing as in the outfit: what isn't in it comes off. `back`: Keep My Clothes On putting them back.
+void wear(const Outfit& o, bool back = false) {
     const Ped me = game::me();
     const bool man = asJason();
     if (man != o.man) return say(o.man ? "That outfit is for Jason" : "That outfit is for Lucia");
@@ -318,11 +385,19 @@ void wear(const Outfit& o) {
         look::Key k;
         if (!there && look::key(p.first, p.second, &k)) keys.push_back(k);
     }
-    if (keys.empty() && clears.empty()) return say("You have that on already");
+    if (keys.empty() && clears.empty()) {
+        if (!back) say("You have that on already");
+        return;
+    }
     const Ids never = fetch(keys);
     if (!keys.empty() && never.size() == keys.size()) return say("The outfit didn't load: try again");
     keys.erase(std::remove_if(keys.begin(), keys.end(), [&](const look::Key& k) { return has(never, k.item); }), keys.end());
     const size_t missing = change(me, keys, clears).size() + never.size();
+    if (back) {
+        note(format("wardrobe: kept clothes put back, %d missing", int(missing)));
+        return say("Kept your clothes on" + (missing ? format(", but %d piece%s missing", int(missing), missing == 1 ? " is" : "s are") : std::string()));
+    }
+    changed(me);
     say((o.name.empty() ? std::string("Your own clothes are") : o.name + " is") + " on" +
         (missing ? format(", but %d piece%s missing", int(missing), missing == 1 ? " is" : "s are") : std::string()));
 }
@@ -350,11 +425,7 @@ void read() {
         Outfit o;
         o.name = race::logic::cleanName(cells[0]);
         o.man = cells[1] == "Jason";
-        for (const std::string& piece : race::logic::cut(cells[2], ',')) {
-            char* end = nullptr;
-            const uint32_t item = uint32_t(std::strtoul(piece.c_str(), &end, 16));
-            if (item) o.pieces.push_back({item, *end == ':' ? uint32_t(std::strtoul(end + 1, nullptr, 16)) : 0});
-        }
+        readPieces(cells[2], o);
         if (!o.name.empty() && !o.pieces.empty() && countOf(o.man) < kMost) g_saved.push_back(o);
     }
     note(format("wardrobe: %d outfits", int(g_saved.size())));
@@ -363,9 +434,7 @@ void read() {
 bool write() {
     std::string out = "# Octane's outfits, in the order they were saved: name|Jason or Lucia|item:pack,...\n";
     for (const Outfit& o : g_saved) {
-        out += o.name + (o.man ? "|Jason|" : "|Lucia|");
-        for (size_t i = 0; i < o.pieces.size(); ++i) out += format(i ? ",%08X:%08X" : "%08X:%08X", o.pieces[i].first, o.pieces[i].second);
-        out += "\n";
+        out += o.name + (o.man ? "|Jason|" : "|Lucia|") + piecesText(o) + "\n";
     }
     if (keep(hook::home() + L"outfits.txt", out)) return true;
     say("Couldn't save outfits.txt");
@@ -540,6 +609,8 @@ void putBack() {
 
 bool ready() { return look::ready(); }
 
+void start() { config::bind("wardrobe.keep", &g_keep); }
+
 menu::Page* page() {
     static menu::Page s_page, s_search, s_worn, s_outfits, s_kind, s_looks;
     static menu::Finder s_find;
@@ -568,12 +639,14 @@ menu::Page* page() {
     s_looks.title = "Hair & Body";
     s_looks.fill = [](menu::Page& p) { kinds(p, kLooks); };
     s_page.title = "Wardrobe";
-    s_page.news = {"wardrobe"};
+    s_page.news = {"wardrobe", "wardrobe_keep"};
     s_page.fill = [](menu::Page& p) {
         p.open("Search", &s_search, "Find a piece by a part of its name.").pick = [] { s_find.clear(); };
         p.open("Wearing Now", &s_worn, "What you have on, and what can come off.");
         p.open("My Outfits", &s_outfits, "Save what you wear, and put it all on again later. Jason and Lucia each have their own.").fresh = "wardrobe";
         p.button("My Own Clothes", "Back to what you had on before your first change here. The game also does that by itself after a load, and for some missions.", putBack);
+        p.toggle("Keep My Clothes On", &g_keep, "After a load, or a switch to the other one, what you last put on here goes back on. "
+                 "Turning it on keeps what you wear now. Clothes from a safe house or a mission don't stay.").fresh = "wardrobe_keep";
         p.open("Hair & Body", &s_looks, "Hairstyles, colors, makeup, nails, tattoos and piercings.");
         p.heading("Clothes");
         kinds(p, kClothes);
@@ -583,13 +656,48 @@ menu::Page* page() {
     return &s_page;
 }
 
-// When you switch between Jason and Lucia, the pages of the other one close.
+// When you switch between Jason and Lucia, the pages of the other one close. Keep My Clothes On: a new you, from a load or a
+// switch, gets the kept clothes once the game shows you again.
 void tick() {
     static bool s_jason = asJason();
-    if (s_jason == asJason()) return;
-    s_jason = !s_jason;
-    g_shown = -1;
-    menu::backTo(page());
+    if (s_jason != asJason()) {
+        s_jason = !s_jason;
+        g_shown = -1;
+        menu::backTo(page());
+    }
+    if (!look::ready()) return;
+    static bool s_read = false, s_was = g_keep, s_due = false;
+    static Ped s_ped;
+    static double s_since = 0;
+    if (!s_read) {
+        s_read = true;
+        readKept();
+    }
+    const Ped me = game::me();
+    const double now = seconds();
+    if (g_keep && !s_was) changed(me);  // switched on: what you wear now
+    s_was = g_keep;
+    if (me != s_ped) {
+        s_ped = me;
+        s_due = true;
+        s_since = now;
+    }
+    if (!g_keep) s_due = false;
+    if (!s_due || now - s_since < 2 || !CAM::IS_GAMEPLAY_CAM_RENDERING() || ENTITY::IS_ENTITY_DEAD(me)) return;
+    const std::vector<look::Worn> on = look::on(me);
+    if (on.empty()) return;
+    s_due = false;
+    const Outfit& kept = g_kept[asJason()];
+    if (kept.pieces.empty()) return;
+    const Outfit wearing = clothesOf(on, kept.man);
+    const auto key = [](const Outfit& o) {
+        std::vector<uint32_t> ids;
+        for (const auto& p : o.pieces) ids.push_back(p.first);
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    };
+    if (key(wearing) == key(kept)) return;
+    later::run([kept] { wear(kept, true); });
 }
 
 }  // namespace wardrobe
