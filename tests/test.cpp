@@ -615,6 +615,8 @@ BOOL addVehiclePart(Vehicle v, uint32_t part) {
     const auto hood = [](uint32_t p) { return p == 1 || (p >= 11 && p <= 12); };
     if (part == 0xAA5F0C9F || part == 0x11106FD2) ++g_crashes;
     if (part == 13) return TRUE;
+    for (const std::vector<uint32_t>& slot : {std::vector<uint32_t>{0x91, 0x92, 0xB8F23806}, {0xCDFB47AB, 0xDB37E224, 0xF9951EE2, 0x06F8B9A9}})
+        if (std::find(slot.begin(), slot.end(), part) != slot.end()) for (uint32_t p : slot) removeVehiclePart(v, p);
     const auto color = [](uint32_t p) { return p == 2 || std::find(std::begin(kMainColors), std::end(kMainColors), p) != std::end(kMainColors); };
     const auto glow = [](uint32_t p) { return std::find(std::begin(kPaintGlow1), std::end(kPaintGlow1), p) != std::end(kPaintGlow1); };
     if (glow(part)) g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), glow), g_parts.end());
@@ -670,6 +672,7 @@ int watchPad() {
 std::vector<uint32_t> testFitting(uint32_t slot) {
     if (slot == 0x659DA09B) return {11, 12, 13};
     if (slot == 0x805D8F10) return {0x31, 0x32, 0x33, 0x34, 0x35};
+    if (slot == 0xBF7DCC43) return {0x92, 0x91, 0xB8F23806};
     if (slot == 0x8D608FF1) return {0xAA5F0C9F};
     if (slot == 0x1324C9DA) return {0x13910C13, 0x1D07C02C, 0x83FD8E1A};
     return {};
@@ -821,7 +824,7 @@ int main(int argc, char** argv) {
         "C|Dresses & Jumpsuits\nS|Long Dress\n00000120|a|\nC|Pants\nS|Jeans\n00000201|m|Blue\n00000202|m|Black\nC|Shoes\nS|Sneakers\n00000301|m|White\n"
         "C|Hats & Caps\nS|Sun Cap\n00000401|m|Red\n00000402|m|Green\nC|Hairstyles\nS|Buzz Cut\n00000900|m|\nS|Long Waves\n00000901|a|\nC|Nobody Knows\nS|Thing\n00000999|m|\n";
     DeleteFileW((hook::folder() + L"Octane\\outfits.txt").c_str());
-    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34\nM|banshee|35\n";
+    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34,91\nM|banshee|35\n";
     const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
     std::filesystem::remove(races);
     std::filesystem::create_directories(oldRaces.parent_path());
@@ -1307,6 +1310,58 @@ int main(int argc, char** argv) {
     check(said("The tracker is off") && g_parts.size() == 5, "Remove Tracker");
     tap(VK_DOWN); tap(VK_RETURN);
     check(sorted() == Ids{1, 2, 3}, "Back to Stock, without the tracker");
+    {
+        constexpr uint32_t kGlass = 0xB8F23806, kTires = 0x814A5969, kLight = 0xCDFB47AB, kMost = 0x06F8B9A9;
+        uint64_t tank = 0, fires = 0, burst = 1;
+        int proof = 0, popped = 0;  // a bit for each tire
+        const auto wasBurst = g_natives[0x0522993D57192214ull];
+        g_natives[0x066BB7701A1F08A3ull] = [&](const Cells& a, uint64_t*) { proof = a[3] ? proof | 1 << a[2] : proof & ~(1 << a[2]); };
+        g_natives[0x0522993D57192214ull] = [&](const Cells& a, uint64_t* r) { r[0] = popped >> a[2] & 1; };
+        g_natives[0xE96DF8FD94B93678ull] = [&](const Cells& a, uint64_t*) { popped &= ~(1 << a[2]); };
+        g_natives[0xCAEF901A142F5B16ull] = [&](const Cells& a, uint64_t*) { burst = a[2]; };
+        g_natives[0x04A118052839F2CCull] = [&](const Cells&, uint64_t* r) { r[0] = burst; };
+        g_natives[0x5DFFE3EBA86A0418ull] = [&](const Cells& a, uint64_t*) { tank = a[2]; };
+        g_natives[0xE64FB50048F67954ull] = [&](const Cells& a, uint64_t*) { fires = a[2]; };
+        g_parts.push_back(0x92);  // its windows
+        pick("Armor");
+        check(drawn("Full Armor") && drawn("Body Armor") && drawn("None") && drawn("Protect Fuel Tank"), "Armor");
+        on("Body Armor"); tap(VK_RIGHT); frames(90);
+        check(drawn("< Light >") && std::count(g_parts.begin(), g_parts.end(), kLight) && !tank, "Right: the first level, and the tank is as it was");
+        tap(VK_LEFT);
+        check(sorted() == Ids{1, 2, 3, 0x92}, "Left: none again");
+        pick("Full Armor"); frames(90);
+        check(said("Full Armor is on") && sorted() == Ids{1, 2, 3, kMost, kTires, kGlass} && drawn("Maximum"), "Full Armor: the best of each, one in a place");
+        check(tank == 1 && fires == 1, "and the fuel tank is protected");
+        check(!burst, "and nothing bursts the tires, spike strips included");
+        burst = 1; frames(1);
+        check(!burst, "also right after a repair handed them back");
+        check(proof == 0xFF, "and each tire is bulletproof");
+        proof = 0; popped = 0x12; frames(1);
+        check(proof == 0xFF && !popped, "again after a repair, and tires that burst all the same are mended");
+        if (pictures) picture("armor");
+        pick("Protect Fuel Tank"); frames(90);
+        check(!tank && !fires, "unless that is switched off");
+        pick("Protect Fuel Tank"); frames(90);
+        pick("Remove Armor"); frames(90);
+        check(said("The armor is off") && sorted() == Ids{1, 2, 3, 0x92} && !tank && !fires && burst && !proof, "Remove Armor: the windows it had come back");
+        g_parts = {1, 2, 3, kMost, kTires, kGlass};  // armored from the start, as one from My Garage or an armored model is
+        frames(2);
+        check(drawn("Maximum"), "armor it came with is shown");
+        pick("Remove Armor");
+        check(sorted() == Ids{1, 2, 3, 0x91}, "and comes off, with the model's own windows in place of the glass");
+        g_parts = {1, 2, 3};
+        frames(90);
+        popped = 0x12; frames(90);
+        check(popped == 0x12, "without armor a tire stays burst");
+        g_natives.erase(0x5DFFE3EBA86A0418ull);
+        g_natives.erase(0xCAEF901A142F5B16ull);
+        g_natives.erase(0x04A118052839F2CCull);
+        g_natives.erase(0xE64FB50048F67954ull);
+        g_natives.erase(0x066BB7701A1F08A3ull);
+        g_natives.erase(0xE96DF8FD94B93678ull);
+        g_natives[0x0522993D57192214ull] = wasBurst;
+        tap(VK_BACK);
+    }
     tap(VK_BACK);
 
     const auto outfits = [](const char* text) {

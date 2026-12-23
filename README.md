@@ -17,6 +17,8 @@ scratch. It has only been tried on jaxe so far.
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
 - **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims
   and their colors, body parts, upgrades, interior, stickers, tracker off, and back to stock (needs ViceHook 0.9.0)
+- **Armor** (in the Mod Shop): the game's own bulletproof glass and tires and four levels of body armor on any vehicle, one by one or all at once.
+  My Garage keeps them with the car
 - **Wardrobe:** every piece of clothing in the game by kind or by name, accessories, hairstyles, makeup and tattoos, put on at once, and outfits
   you save (`Octane\outfits.txt`). Jason and Lucia each have their own. The game dresses you its way again after a load and for some missions; Keep My
   Clothes On puts yours back

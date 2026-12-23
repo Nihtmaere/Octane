@@ -28,6 +28,9 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
 - **VISE** by letilav0 (MIT): the native that tells the color of a paint, and the one that takes all dirt off a vehicle.
 - **Syarx**, pull request 85 to Kerosene (after worldsmith by worldsmithh): which calls make the police forget you, for Clear Wanted
   Level. None of the code is used.
+- **D-E-N-U**, pull request 262 to Kerosene (asked for by **jonaaa20**, its issue 240): which parts are the game's vehicle armor, how much each
+  one stops, and that the fuel tank needs a switch of its own, for the Mod Shop's Armor page. None of the code is used.
+- **VISE** by letilav0 (MIT) and **OpenRage** by reditec: the native that makes a single tire bulletproof, and its name.
 - **Daniel210191**, pull request 134 to Kerosene: where Jason's and Lucia's training levels are kept, how they are found, their
   fields, the body type, the level statistic and the muscle attribute. **codeApe-7**, pull request 160 to Kerosene: the +10 maximum
   health or stamina a strength or cardio level brings. Both as written up in Kerosene's research/training/NOTES.md. None of their

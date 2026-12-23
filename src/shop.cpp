@@ -22,8 +22,8 @@ namespace {
 
 using Ids = std::vector<uint32_t>;
 
-enum Section { kPaintWork, kLights, kBody, kWheels, kPerformance, kInside, kStickers, kSections };
-const char* const kTitles[kSections] = {"Paint", "Lights & Glass", "Body", "Wheels", "Performance", "Interior", "Stickers & Plates"};
+enum Section { kPaintWork, kLights, kBody, kWheels, kPerformance, kArmor, kInside, kStickers, kSections };
+const char* const kTitles[kSections] = {"Paint", "Lights & Glass", "Body", "Wheels", "Performance", "Armor", "Interior", "Stickers & Plates"};
 
 // `slot` is where the part goes (the game's hash of the slot's name). Where the choices come from:
 //   Fits     what the game says fits this vehicle
@@ -46,6 +46,13 @@ struct Choice {
     std::array<const uint32_t*, 3> glow = {};  // the second color of each layer
     const int16_t* pairs = nullptr;            // its place in `glow` for each color
 };
+// The game's own armor, which a few models come with and any vehicle takes (found by D-E-N-U). The body's share of the damage that
+// still counts goes from half to about nothing, and that covers the engine too.
+constexpr uint32_t kWindows = 0xBF7DCC43, kTopArmor = 0x06F8B9A9;
+const Part kBodyArmor[] = {{0xCDFB47AB, "Light"}, {0xDB37E224, "Medium"}, {0xF9951EE2, "Heavy"}, {kTopArmor, "Maximum"}};
+const Part kGlassArmor[] = {{0xB8F23806, "Bulletproof"}};
+const Part kTireArmor[] = {{0x814A5969, "Bulletproof"}};
+bool g_safeTank = true;
 #define LIST(a) a, int(sizeof a / sizeof *a), {}, 0
 #define COLORS(a, ...) From::Colors, nullptr, int(sizeof a / sizeof *a), {a, __VA_ARGS__}, 0
 #define GLOW(pairs, ...) {__VA_ARGS__}, pairs
@@ -120,6 +127,9 @@ const Choice kChoices[] = {
     {kPerformance, "Suspension", 0xE6DE018F},
     {kPerformance, "Drivetrain", 0x473253EA},
     {kPerformance, "Weight", 0x9C0E774C},
+    {kArmor, "Body Armor", 0x76694229, From::Parts, LIST(kBodyArmor)},
+    {kArmor, "Glass", kWindows, From::Parts, LIST(kGlassArmor)},
+    {kArmor, "Tires", 0xC496B855, From::Parts, LIST(kTireArmor)},
     {kInside, "Interior Color", 0xA00E9BB6, COLORS(kInteriorColors1, nullptr, nullptr)},
     {kInside, "Second Color", 0x32A87BF6, COLORS(kInteriorColors2, nullptr, nullptr)},
     {kInside, "Third Color", 0x7EB78BC5, COLORS(kInteriorColors3, nullptr, nullptr)},
@@ -384,7 +394,7 @@ Ids idsOf(Car& c, int row, int i) { return fixed(row) ? optionsOf(row)[size_t(i)
 int colorAt(Car& c, int row, int i) { return i >= 0 && i < countOf(c, row) && fixed(row) ? optionsOf(row)[size_t(i)].color : -1; }
 
 std::string nameOf(Car& c, int row, int i) {
-    if (i < 0 || i >= countOf(c, row)) return "Stock";
+    if (i < 0 || i >= countOf(c, row)) return choice(row).section == kArmor ? "None" : "Stock";
     if (fixed(row)) return optionsOf(row)[size_t(i)].name;
     const uint32_t id = c.fits[row][size_t(i)];
     if (id == kNoLivery) return "None";
@@ -400,10 +410,10 @@ const Ids& onNow(Car& c) {
 
 // Parts from this row's list that are on the vehicle, and aren't what its model came with: fitted here or anywhere else, such as in
 // the game's own shop.
-bool fitted(Car& c, const Ids& ids) {
+bool fitted(Car& c, const Ids& ids, bool ownToo = false) {
     const Ids& on = onNow(c);
     if (ids[0] == kNoLivery) return std::none_of(on.begin(), on.end(), [&](uint32_t id) { return has(c.liveries, id); });
-    return std::all_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(on, id) && !(has(c.own, id) && has(c.original, id)); });
+    return std::all_of(ids.begin(), ids.end(), [&](uint32_t id) { return has(on, id) && (ownToo || !(has(c.own, id) && has(c.original, id))); });
 }
 
 // The choice on the vehicle now; -1 is what it came with. A preset stands for other parts and isn't on the vehicle itself, so there
@@ -414,7 +424,7 @@ int current(Car& c, int row) {
     const int picked = it == c.changed.end() ? -1 : it->second.now;
     if (from == From::Presets && picked >= 0) return picked;
     for (int i = countOf(c, row) - 1; i >= 0; --i)
-        if (from == From::Fits ? fitted(c, {c.fits[row][size_t(i)]}) : fitted(c, optionsOf(row)[size_t(i)].parts)) return i;
+        if (from == From::Fits ? fitted(c, {c.fits[row][size_t(i)]}) : fitted(c, optionsOf(row)[size_t(i)].parts, choice(row).section == kArmor)) return i;
     return from == From::Fits ? picked : -1;
 }
 
@@ -429,6 +439,30 @@ std::string list(const char* sign, const Ids& ids) {  // for the log, when there
     return out;
 }
 
+// None for a row of armor: also what the vehicle came with, or had when it left My Garage. Back to Stock brings the model's own back.
+void unarmor(Car& c, int row) {
+    Change& ch = c.changed[row];
+    const Ids before = hook::parts(c.v);
+    if (choice(row).slot == kWindows) {  // glass is in the place of the windows: without others there would be none
+        Ids windows = ch.removed;
+        if (windows.empty())
+            for (uint32_t id : fitting(c.v, kWindows)) if (windows.empty() && has(c.own, id) && id != kGlassArmor[0].id) windows.push_back(id);
+        if (windows.empty()) {
+            note("shop: no normal windows known for this vehicle");
+            return say("Glass: no normal windows found for this vehicle, so it stays");
+        }
+        put(c.v, {}, windows);
+    }
+    Ids off = ch.added;
+    for (int i = 0; i < choice(row).count; ++i) off.push_back(choice(row).list[i].id);
+    const Ids now = hook::parts(c.v);
+    for (uint32_t id : off) if (has(now, id)) hook::removePart(c.v, id);
+    const Ids after = hook::parts(c.v);
+    note(format("shop: %s taken off:", choice(row).name) + list(" +", without(after, before)) + list(" -", without(before, after)));
+    ch = Change{};
+    c.liveAt = -1;
+}
+
 void fit(Car& c, int row, int i) {
     Change& ch = c.changed[row];
     const Ids glow = i >= 0 && fixed(row) ? optionsOf(row)[size_t(i)].glow : Ids{};
@@ -436,6 +470,7 @@ void fit(Car& c, int row, int i) {
     c.liveAt = -1;
     const Ids before = hook::parts(c.v);
     if (before.empty()) return say("This vehicle can't be changed");
+    if (i < 0 && choice(row).section == kArmor) return unarmor(c, row);
     if (i < 0) {
         put(c.v, ch.added, ch.removed);
         // A performance upgrade fitted elsewhere comes off too: stock there is the vehicle without one.
@@ -508,6 +543,22 @@ void upgrade() {
     say(done ? format("Upgrades fitted: %d", done) : std::string("Nothing to upgrade on this vehicle"));
 }
 
+// The strongest of everything, or nothing.
+void armor(bool on) {
+    Car* c = mine();
+    if (!c) return;
+    int kinds = 0, done = 0;
+    for (int row = 0; row < kCount; ++row) {
+        if (kChoices[row].section != kArmor) continue;
+        const int want = on ? kChoices[row].count - 1 : -1;
+        fit(*c, row, want);
+        ++kinds;
+        done += current(*c, row) == want;
+    }
+    if (done == kinds) say(on ? "Full Armor is on" : "The armor is off");
+    else say(format(on ? "Armor: %d of %d went on" : "Armor: %d of %d are off", done, kinds));
+}
+
 bool onFoot(menu::Page& p) {
     if (mine()) return false;
     p.text("Get in a vehicle first");
@@ -554,6 +605,10 @@ void fillPalette(menu::Page& p, Car& c, int row) {
 }
 
 const char* helpOf(int row) {
+    if (choice(row).section == kArmor) {
+        if (choice(row).slot == kWindows) return "Bulletproof windows. A window tint takes their place, so pick one or the other.";
+        return choice(row).count > 1 ? "Maximum lets almost no damage through. It covers the engine too." : "Tires that don't burst: not from bullets, and not from spike strips.";
+    }
     switch (choice(row).from) {
         case From::Colors: return "Left and Right go through all of them. Enter shows them by color.";
         case From::Neon: return choice(row).side ? "The light of this side only. Pick a Neon color first: that brings the tubes."
@@ -613,6 +668,8 @@ void fillSection(menu::Page& p, Section section) {
     if (onFoot(p)) return;
     Car& c = *mine();
     if (section == kPerformance) p.button("Full Upgrade", "The best engine, transmission, induction and nitrous this vehicle takes.", upgrade);
+    if (section == kArmor)
+        p.button("Full Armor", "Maximum body armor, bulletproof glass and tires. My Garage keeps it with the car.", [] { armor(true); }).fresh = "armor";
     if (section == kWheels) {
         g_rims.title = "Rims";
         g_rims.fill = fillRims;
@@ -624,6 +681,10 @@ void fillSection(menu::Page& p, Section section) {
         };
     }
     for (int i = 0; i < kCount; ++i) if (kChoices[i].section == section) rowFor(p, c, i);
+    if (section == kArmor) {
+        p.toggle("Protect Fuel Tank", &g_safeTank, "With Maximum body armor, the fuel tank can't be damaged or catch fire.");
+        p.button("Remove Armor", "Takes all of it off, also what the vehicle came with.", [] { armor(false); });
+    }
     if (p.rows.empty()) p.text("Nothing for this vehicle");
 }
 
@@ -696,10 +757,71 @@ int wear(const Vehicle& v, const std::vector<uint32_t>& saved) {
     return int(off.size() + on.size());
 }
 
+void start() { config::bind("shop.protect_tank", &g_safeTank); }
+
+// Each tire has a flag of its own that keeps bullets out (the SDK's list has no name for it). The game skips wheels a vehicle hasn't got.
+constexpr int kTires = 8;
+void bulletproof(const Vehicle& v, int tire, bool on) { vh::invoke<void>(0x066BB7701A1F08A3ull, v, tire, BOOL(on)); }
+
+// Every frame, as a repair or other wheels may undo any of it. The vehicle's switch stops spike strips but not the police's bullets, the
+// tires' own flags are for those (2026-12-23), and a tire that bursts all the same is mended at once.
+void keepTires(const Vehicle& v, double now) {
+    static double s_noted = -100;
+    if (VEHICLE::GET_VEHICLE_TYRES_CAN_BURST(v)) {
+        note("armor: the tires could burst again, so that is off once more");
+        VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, FALSE);
+    }
+    for (int i = 0; i < kTires; ++i) {
+        bulletproof(v, i, true);
+        if (!VEHICLE::IS_VEHICLE_TYRE_BURST(v, i, FALSE)) continue;
+        VEHICLE::SET_VEHICLE_TYRE_FIXED(v, i);
+        if (now - s_noted < 5) continue;
+        s_noted = now;
+        note(format("armor: tire %d burst all the same, mended", i));
+    }
+}
+
+// What the armor parts leave out are switches on the vehicle, which the game forgets with it: no part protects the fuel tank, and the
+// tire part only makes tires tougher. The last few vehicles you were in keep them.
+void tick(double now) {
+    struct Armored { Vehicle v; bool tank, tires; };
+    static Timer timer{1.0};
+    static std::deque<Armored> s_all;
+    if (!hook::canChangeParts()) return;
+    const Vehicle v = game::myVehicle();
+    if (!v.valid()) return;
+    auto it = std::find_if(s_all.begin(), s_all.end(), [&v](const Armored& a) { return a.v == v; });
+    if (it != s_all.end() && it->tires) keepTires(v, now);
+    if (!timer.due(now)) return;
+    const Ids on = hook::parts(v);
+    if (on.empty()) return;  // not told this time
+    const bool tank = g_safeTank && has(on, kTopArmor), tires = has(on, kTireArmor[0].id);
+    if (it == s_all.end()) {
+        if (!tank && !tires) return;
+        if (s_all.size() == 8) s_all.pop_front();
+        s_all.push_back({v, false, false});
+        it = s_all.end() - 1;
+    }
+    if (tank || it->tank) {
+        VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE(v, tank);
+        VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_FIRES(v, tank);
+    }
+    if (tires != it->tires) {
+        VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, !tires);
+        for (int i = 0; i < kTires; ++i) bulletproof(v, i, tires);
+    }
+    if (tank != it->tank || tires != it->tires)
+        note(format("armor: fuel tank %s, tires %s", tank ? "protected" : "as usual", tires ? "can't burst" : "as usual"));
+    it->tank = tank;
+    it->tires = tires;
+    if (!tank && !tires) s_all.erase(it);
+}
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Mod Shop";
-    s_page.news = {"palette", "neon"};
+    s_page.news = {"palette", "neon", "armor"};
+    g_sections[kArmor].news = {"armor"};
     g_sections[kPaintWork].news = {"palette"};
     g_sections[kLights].news = {"neon"};
     s_page.fill = [](menu::Page& p) {

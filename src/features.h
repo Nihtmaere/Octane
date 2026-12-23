@@ -51,6 +51,8 @@ void tick(double now);
 }  // namespace perf
 
 namespace shop {
+void start();
+void tick(double now);
 menu::Page* page();
 int removeTracker(const Vehicle& v);  // how many came off
 // Makes these the vehicle's parts, no more and no less. How many still differ; -1: its parts can't be told. Only in a later:: job.

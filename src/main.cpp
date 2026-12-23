@@ -56,6 +56,7 @@ void script() {
     noclip::start();
     cash::start();
     vehicle::start();
+    shop::start();
     shortcuts::start();
     spawner::start();
     speedo::start();
@@ -77,6 +78,7 @@ void script() {
             player::tick(now);
             noclip::tick(now);
             cash::tick(now);
+            shop::tick(now);     // before Unbreakable, which protects the tank as well
             vehicle::tick(now);
             speedo::tick(now);
             perf::tick(now);
