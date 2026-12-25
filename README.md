@@ -14,7 +14,9 @@ scratch. It has only been tried on jaxe so far.
 
 - **Search:** a box at the top of Home finds any option on any page by part of its name, and uses it right there
 - **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
-- **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer)
+- **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer);
+  suppressors and **attachments** for the gun in your hands (scopes, magazines, barrels, grips, stocks, lights and more, on 55 guns), remembered
+  for each gun and never written to your save
 - **Mod Shop:** 250 colors for each layer of paint, shown by color, 18 finishes, 11 neon colors on every side or one at a time, headlights and tints, 475 rims
   and their colors, body parts, upgrades, interior, stickers, tracker off, and back to stock (needs ViceHook 0.9.0)
 - **Armor** (in the Mod Shop): the game's own bulletproof glass and tires and four levels of body armor on any vehicle, one by one or all at once.

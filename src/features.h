@@ -19,6 +19,11 @@ uint32_t held(const Ped& me);   // the weapon in your hands, 0 for none
 void refillAmmo();
 }  // namespace weapons
 
+namespace attach {
+void rows(menu::Page& page);    // Suppressor and Attachments, shown with the weapons
+void tick(double now);
+}  // namespace attach
+
 namespace noclip {
 void start();                   // also frees a player left floating by a plugin reload
 void rows(menu::Page& page);

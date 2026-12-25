@@ -253,10 +253,11 @@ void refillAmmo() { refill(); }
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Weapons";
-    s_page.news = {"ammo", "no_reload"};
+    s_page.news = {"ammo", "no_reload", "suppressor", "attachments"};
     s_page.fill = [](menu::Page& p) {
         player::ammoRows(p);
         p.button("Refill Ammo", "Fills the gun in your hands and your spare bullets for it.", refill);
+        attach::rows(p);
         p.button("Remove Carried", "Takes away the guns and the melee weapon you carry. They don't come back.", removeCarried);
         if (!hook::canGiveWeapons()) return void(p.text("More weapons need a newer ViceHook"));
         p.heading("Get a weapon");

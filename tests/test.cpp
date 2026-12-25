@@ -1,5 +1,6 @@
 // The whole trainer without the game: this file stands in for ViceHook.dll. Natives are answered from a table, keys are sent to
 // the trainer's own handler, and what it draws is kept as text. Runs on GitHub with every build.
+#include "../src/attach_logic.h"
 #include "../src/colors.h"
 #include "../src/common.h"
 #include "../src/features.h"
@@ -269,8 +270,38 @@ uint32_t g_holster = 0;          // what is in a handgun's place
 uint32_t g_phantom = 0;          // a weapon of your own that is carried in no place, and that the game keeps
 int g_handed = 0;                // how often a weapon was given
 
+// The gun in your hands as the game shows it: the parts on it. A part goes on a moment after it was asked for.
+std::vector<uint32_t> g_gunParts;
+uint64_t g_gunObject = 0x7100;
+bool g_gunDeaf = false;          // the game takes no part
+bool g_gunFull = false;          // it takes none while the gun has any
+int g_partCalls = 0;
+bool onGun(uint32_t part) { return std::count(g_gunParts.begin(), g_gunParts.end(), part) != 0; }
+
 void stubs() {
     auto& n = g_natives;
+    n[0x650F4A03C4C6F56Cull] = [](const Cells& a, uint64_t* r) { r[0] = g_inHands && a[2] == 0 ? g_gunObject : 0; r[1] = r[0] ? 7 : 0; };
+    n[0x0BBE7D0D80981DB3ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] == g_gunObject && a[1] == 7 && onGun(uint32_t(a[2])); };
+    n[0x6F96CA1470CDD36Dull] = [](const Cells& a, uint64_t* r) {
+        ++g_partCalls;
+        const auto* list = reinterpret_cast<const uint8_t*>(a[2]);
+        for (uint32_t i = 0; i < *reinterpret_cast<const uint32_t*>(list + 0x08) && !g_gunDeaf; ++i) {
+            const uint32_t part = *reinterpret_cast<const uint32_t*>(list + 0x28 + i * *reinterpret_cast<const uint32_t*>(list + 0x10));
+            g_gunParts.erase(std::remove(g_gunParts.begin(), g_gunParts.end(), part), g_gunParts.end());
+        }
+        r[0] = 1;
+    };
+    n[0x7EB4D8252084C7E1ull] = [](const Cells& a, uint64_t* r) {  // read as the game's code does
+        ++g_partCalls;
+        const auto* list = reinterpret_cast<const uint8_t*>(a[2]);
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(list + 0x08), apart = *reinterpret_cast<const uint32_t*>(list + 0x10);
+        for (uint32_t i = 0; i < count && !g_gunDeaf; ++i) {
+            const uint32_t part = *reinterpret_cast<const uint32_t*>(list + 0x28 + i * apart);
+            if (!onGun(part) && !(g_gunFull && !g_gunParts.empty())) g_gunParts.push_back(part);
+        }
+        r[0] = 1;
+    };
+    n[0x272EFAD142263DCAull] = [](const Cells&, uint64_t* r) { r[0] = onGun(0x68553697) || onGun(0x91F589DF); };
     n[0xCD94608B80152C74ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[2]) == 0x99 ? 0xA99 : 0; };
     n[0x85DF36CC23E9EDD3ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int*>(a[2]) = 200; r[0] = 1; };
     n[0xAA86B93EC62DDFCEull] = [](const Cells& a, uint64_t* r) { r[0] = a[2] == 0xA99 ? uint64_t(g_spare) : 0; };
@@ -817,6 +848,9 @@ int main(int argc, char** argv) {
         places << "1|1|Loose Bench|Vice City|\n";
     }
     DeleteFileW((hook::folder() + L"Octane\\saved_places.txt").c_str());
+    std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\attachments.txt"))  // a VF5 with the small magazine, and lines that are no use
+        << "# test\n9B877501 0:0 0:0 FA3C2134:AAAA9AF9 0:0 0:0 B1907884:B1907884 2457D75E:2457D75E 4E61A277:4E61A277 899B9E02:899B9E02\r\n"
+        << "63701876 0:1\nnonsense\n12345678 0:0\n";
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\garage.txt")) << "# test\nBroken|12\nNo Parts|3907B800D6180FB1|\nOld One|"
         << format("%016llX", static_cast<unsigned long long>(spawner::modelKey("banshee"))) << "|00000001,00000002\n";
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\clothes.txt")) << "# test\nC|T-Shirts & Tops\nS|Plain T-Shirt\n00000101|m|White\n"
@@ -1103,6 +1137,90 @@ int main(int argc, char** argv) {
     check(g_spare == 20, "switched off, they run out as usual");
     on("Refill Ammo"); tap(VK_RETURN);
     check(g_spare == 190 && said("Refilled"), "Refill Ammo fills them once");
+    g_inHands = 0;
+    on("Suppressor"); tap(VK_RETURN); frames(60);
+    check(said("Take a gun in your hands first") && g_partCalls == 0, "Suppressor: nothing with empty hands");
+    g_inHands = 0x29EB8AE0; tap(VK_RETURN); frames(60);
+    check(said("This weapon takes no suppressor") && g_partCalls == 0, "nor for a gun without a place for one");
+    constexpr uint32_t kCap = 0x4DC6B051, kFirst = 0x68553697, kSecond = 0x91F589DF;
+    g_inHands = 0x63701876; g_gunParts = {0x1234, kCap}; frames(120);
+    check(g_partCalls == 0 && drawn("< None >"), "a gun you didn't ask anything for is left alone");
+    tap(VK_RETURN); frames(120);
+    check(g_gunParts == std::vector<uint32_t>{0x1234, kFirst} && said("Suppressor on") && drawn("< Aftermath >"), "on: in place of the thread cap");
+    if (pictures) picture("suppressor");
+    const int calls = g_partCalls; frames(300);
+    check(g_partCalls == calls, "once it is on, the game isn't asked again");
+    tap(VK_RIGHT); frames(120);
+    check(g_gunParts == std::vector<uint32_t>{0x1234, kSecond} && drawn("< Deever Tech >"), "Right: the other maker's");
+    g_gunObject = 0x7200; g_gunParts = {0x1234, kCap}; frames(120);
+    check(onGun(kSecond) && !onGun(kCap), "put away and drawn again, it is put back");
+    tap(VK_RIGHT); frames(120);
+    check(g_gunParts == std::vector<uint32_t>{0x1234, kCap} && said("Suppressor off"), "off: the thread cap is back");
+    g_gunDeaf = true; g_partCalls = 0;
+    tap(VK_RETURN); frames(900);
+    check(g_partCalls <= 15 && said("The game didn't change the Muzzle"), "a game that doesn't do it isn't asked forever");
+    g_gunDeaf = false;
+    // Every part of every gun, from the standard gun: it can be chosen, and what comes out holds together.
+    {
+        using namespace attach::logic;
+        int tried = 0, bad = 0;
+        for (const attach::Gun& g : attach::kGuns) {
+            Build plain;
+            plain.fill(-1);
+            for (int s = 0; s < g.count; ++s) plain[size_t(s)] = standard(g, s);
+            for (int s = 0; s < g.count; ++s) for (const int i : choices(g, s)) for (int t = 0; t < g.count; ++t) for (const int k : choices(g, t)) {
+                Build b = plain;
+                b[size_t(s)] = i;
+                bool fine = settle(g, b, s) && b[size_t(s)] == i;
+                b[size_t(t)] = k;
+                fine = fine && settle(g, b, t) && b[size_t(t)] == k;
+                for (int q = 0; q < g.count; ++q) fine = fine && !lacks(g, b, q) && (b[size_t(q)] >= 0 || standard(g, q) < 0);
+                ++tried;
+                if (!fine && !bad++) std::printf("      gun %08X slot %d part %d, then slot %d part %d\n", g.key, s, i, t, k);
+            }
+        }
+        std::printf("      %d pairs of parts tried, %d bad\n", tried, bad);
+        check(tried > 10000 && !bad, "every part of every gun can be chosen after any other, and the gun holds together");
+    }
+    check(drawn("< None >"), "and the row shows what is really on the gun");
+    const std::filesystem::path chosen(hook::home() + L"attachments.txt");
+    g_partCalls = 0;
+    g_inHands = 0x9B877501; g_gunObject = 0x7250; g_gunParts = {0xFA3C2134, 0xB1907884, 0x2457D75E, 0x4E61A277, 0x899B9E02}; frames(120);
+    check(onGun(0xAAAA9AF9) && !onGun(0xFA3C2134) && g_gunParts.size() == 5, "what you chose last time is on the gun when it comes out");
+    g_gunObject = 0x7300; g_gunParts = {0xD2E336FE}; frames(60);
+    g_inHands = 0; frames(30);
+    tap(VK_DOWN); check(here() == "Attachments", "Attachments under it");
+    tap(VK_RETURN); frames(30);
+    check(drawn("Take a gun in your hands first"), "its page with empty hands");
+    g_inHands = 0xD20C3144; g_gunObject = 0x7400; g_gunParts.clear(); frames(60);
+    check(drawn("Muzzle") && !drawn("Take a gun in your hands first"), "it shows the slots as soon as a gun is out");
+    g_inHands = 0x5875B5DC; g_gunObject = 0x7500;  // the Klose K17, never changed before
+    const std::vector<uint32_t> klose = {0x1F1E807F, 0xFD17E8EA, 0x3BFF743D, 0x82896332, 0x2C5F7133, 0x5FF0D82F};
+    g_gunParts = klose; g_partCalls = 0; frames(60);
+    check(drawn("17-Round") && drawn("Light / Laser") && g_partCalls == 0, "another gun: its own slots, and nothing is changed");
+    on("Magazine"); tap(VK_RIGHT); frames(120);
+    check(onGun(0xC341B5D9) && !onGun(0x82896332) && g_gunParts.size() == klose.size(), "the magazine is swapped, the rest stays");
+    if (pictures) picture("attachments");
+    on("Light / Laser"); tap(VK_RIGHT); frames(120);
+    check(onGun(0x7FDAFDBC) && onGun(0xEF4D4D55) && !onGun(0xFD17E8EA) && said("Also changed - Frame: Tactical"), "a light brings the frame it needs");
+    on("Frame"); tap(VK_RIGHT); frames(120);
+    check(!onGun(0x7FDAFDBC) && onGun(0xFD17E8EA) && !onGun(0xEF4D4D55), "without that frame the light goes");
+    g_gunFull = true; on("Slide"); g_gunParts = {0x2C5F7133}; tap(VK_RIGHT); frames(5);
+    g_gunFull = false; frames(200);
+    check(onGun(0x1E2CD4CE) && !onGun(0x2C5F7133), "a full slot is emptied first");
+    g_gunObject = 0x7600; g_gunParts = klose; frames(200);
+    check(onGun(0xC341B5D9) && onGun(0x1E2CD4CE) && !onGun(0x82896332), "drawn again: all of it is put back");
+    g_gunObject = 0x7700; g_gunParts = klose; g_gunParts[3] = 0x14A423CE; frames(200);
+    check(onGun(0x14A423CE) && !onGun(0xC341B5D9) && onGun(0x1E2CD4CE), "a magazine bought in a shop stays, the other choices too");
+    on("Put Back as It Was"); tap(VK_RETURN); frames(200);
+    check(onGun(0x2C5F7133) && !onGun(0x1E2CD4CE) && onGun(0x14A423CE), "Put Back as It Was");
+    {
+        std::ifstream in(chosen);
+        const std::string lines((std::istreambuf_iterator<char>(in)), {});
+        check(lines.find("5875B5DC ") != std::string::npos && lines.find("C341B5D9") == std::string::npos, "written down");
+    }
+    tap(VK_BACK); frames(2);
+    g_gunParts.clear();
     g_inHands = 0;
     on("No Reload"); tap(VK_RETURN); frames(40);
     check(g_noReload, "No Reload");

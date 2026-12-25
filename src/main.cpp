@@ -76,6 +76,7 @@ void script() {
             wardrobe::tick();
             menu::frame(now);
             player::tick(now);
+            attach::tick(now);
             noclip::tick(now);
             cash::tick(now);
             shop::tick(now);     // before Unbreakable, which protects the tank as well
