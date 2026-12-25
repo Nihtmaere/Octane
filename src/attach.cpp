@@ -47,8 +47,8 @@ bool silenced() { return vh::invoke<BOOL>(0x272EFAD142263DCAull, game::me()) != 
 // The game takes a script's list of parts: how many, how far apart, and the parts from 0x28 on.
 constexpr uint64_t kPut = 0x7EB4D8252084C7E1ull, kTake = 0x6F96CA1470CDD36Dull;
 void ask(uint64_t what, const Entity& object, const std::vector<uint32_t>& keys) {
-    struct alignas(16) List { uint64_t head; uint32_t count, a, apart, b; uint64_t c[2]; uint32_t keys[24]; };
-    static_assert(offsetof(List, count) == 0x08 && offsetof(List, apart) == 0x10 && offsetof(List, keys) == 0x28, "the game's layout");
+    struct alignas(16) List { uint64_t head; uint32_t count, a, apart, b; uint64_t c[2]; uint32_t keys[26]; };  // 26: a whole number of 16s
+    static_assert(offsetof(List, count) == 0x08 && offsetof(List, apart) == 0x10 && offsetof(List, keys) == 0x28 && sizeof(List) == 0x90, "the game's layout");
     List list = {};
     list.apart = sizeof(uint32_t);
     for (const uint32_t key : keys) if (list.count < 24) list.keys[list.count++] = key;  // its own list holds 40
