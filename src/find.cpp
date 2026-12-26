@@ -92,15 +92,15 @@ void Naming::start(const std::string& now) {
     letter = 0;
 }
 
-void Naming::fill(Page& p, size_t most, std::function<void(const std::string&)> keep) {
+void Naming::fill(Page& p, size_t most, std::function<void(const std::string&)> keep, const std::string& what) {
     static const char* const kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
     const bool onPad = input() != Input::Keyboard;
     p.typing = &text;
     if (text.size() > most) text.resize(most);
-    Row& field = p.text(!text.empty() ? text : onPad ? "Pick letters" : "Type a name");
+    Row& field = p.text(!text.empty() ? text : onPad ? std::string("Pick letters") : "Type a " + what);
     field.quiet = false;
     field.field = true;
-    field.help = onPad ? "Left and right choose a letter, and picking it adds it." : "Type the new name, then press Enter.";
+    field.help = onPad ? std::string("Left and right choose a letter, and picking it adds it.") : "Type the new " + what + ", then press Enter.";
     if (onPad) {
         field.turn = [this](int by) { letter = (letter + by + 37) % 37; };
         field.value = [this] { return kLetters[letter] == ' ' ? std::string("space") : std::string(1, kLetters[letter]); };
@@ -109,9 +109,9 @@ void Naming::fill(Page& p, size_t most, std::function<void(const std::string&)> 
             refresh();
         };
     }
-    p.button("Save", "Keeps the new name.", [this, keep] {
+    p.button("Save", "Keeps the new " + what + ".", [this, keep, what] {
         std::string name = race::logic::cleanName(text);
-        if (name.empty()) return say("Type a name first");
+        if (name.empty()) return say("Type a " + what + " first");
         // Keys come as capitals: "BEACH HOUSE" becomes "Beach House".
         for (size_t i = 1; i < name.size(); ++i) if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] != ' ') name[i] = char(name[i] - 'A' + 'a');
         keep(name);

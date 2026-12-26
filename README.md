@@ -27,7 +27,8 @@ scratch. It has only been tried on jaxe so far.
 - **Wardrobe:** every piece of clothing in the game by kind or by name, accessories, hairstyles, makeup and tattoos, put on at once, and outfits
   you save (`Octane\outfits.txt`). Jason and Lucia each have their own. The game dresses you its way again after a load and for some missions; Keep My
   Clothes On puts yours back
-- **My Garage:** save the vehicle you're in with every part on it, name it, and spawn it again any time (`Octane\garage.txt`)
+- **License Plate** (under Vehicle): your own text, up to 8 letters and digits, on the vehicle you're in or on every one you drive
+- **My Garage:** save the vehicle you're in with every part on it and your own plate, name it, and spawn it again any time (`Octane\garage.txt`)
 - **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)

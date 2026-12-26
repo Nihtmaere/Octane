@@ -122,6 +122,10 @@ bool drawn(const char* text) {
     for (const std::string& s : g_drawn) if (s == text) return true;
     return false;
 }
+bool saidAfter(size_t from, const char* text) {
+    for (size_t i = from; i < g_said.size(); ++i) if (g_said[i] == text) return true;
+    return false;
+}
 // The row the cursor is on: the one beside the bright edge.
 std::string here();
 int dots() {  // marks of new features
@@ -717,6 +721,24 @@ int watchPad() {
     pad::close();
     std::printf("%d of 180 frames with a pad\n", seen);
     return seen ? 0 : 1;
+}
+
+// The plates of the vehicles: 8 letters, yours in the middle.
+std::vector<std::pair<Entity, std::string>> g_plates;
+std::string& plateOf(const Entity& v) {
+    for (auto& p : g_plates) if (p.first == v) return p.second;
+    return g_plates.push_back({v, "12AB345 "}), g_plates.back().second;
+}
+bool g_plated = true;            // a boat has none
+int g_plateWrites = 0;
+bool testPlate(const Vehicle& v, std::string* text) { return *text = plateOf(v), g_plated; }
+bool testSetPlate(const Vehicle& v, const std::string& text) {
+    if (!g_plated) return false;
+    ++g_plateWrites;
+    std::string& plate = plateOf(v);
+    plate = std::string((8 - text.size()) / 2, ' ') + text;
+    plate.resize(8, ' ');
+    return true;
 }
 
 std::vector<uint32_t> testFitting(uint32_t slot) {
@@ -1643,6 +1665,58 @@ int main(int argc, char** argv) {
     (void)dressed;
     tap(VK_BACK);
 
+    {  // License Plate
+        const bool wasIn = g_inCar;
+        const auto write = [](const char* text) {
+            pick("Plate Text");
+            for (const char* c = text; *c; ++c) tap(DWORD(*c));
+            tap(VK_RETURN);
+        };
+        g_inCar = false;
+        pick("Vehicle"); pick("License Plate");
+        check(drawn("Plate Text") && drawn("None"), "License Plate: no text to begin with");
+        pick("Put It On");
+        check(said("Write your Plate Text first"), "nothing to put on yet");
+        write("OCTANE");
+        check(said("Your plate text is OCTANE") && drawn("OCTANE") && plateOf(g_ride) == "12AB345 ", "on foot the text is only kept");
+        frames(60);
+        check(settings().find("plate.text=OCTANE") != std::string::npos, "in the settings");
+        if (pictures) picture("plate");
+        pick("Put It On");
+        check(said("Get in a vehicle first") && !g_plateWrites, "nor is there a plate on foot");
+        g_inCar = true; frames(60);
+        check(!g_plateWrites, "getting in changes nothing by itself");
+        pick("Put It On");
+        check(plateOf(g_ride) == " OCTANE " && said("The plate says OCTANE") && g_plateWrites == 1, "Put It On");
+        frames(120);
+        check(g_plateWrites == 1, "written once, not again and again");
+        plateOf(g_ride) = "77XY123 "; frames(60);
+        check(plateOf(g_ride) == " OCTANE ", "a repair that brings the old plate back is undone");
+        write("VICE CITY 99");
+        check(plateOf(g_ride) == "VICE CIT" && drawn("VICE CIT"), "no more than 8 letters");
+        g_plated = false;
+        size_t from = g_said.size();
+        pick("Put It On");
+        check(saidAfter(from, "There is no plate to write on here"), "a boat has no plate");
+        g_plated = true;
+        pick("Random Plate"); plateOf(g_ride) = "55CD678 "; frames(120);
+        check(plateOf(g_ride) == "55CD678 ", "Random Plate: yours doesn't come back");
+        pick("Every Vehicle You Drive"); frames(60);
+        check(plateOf(g_ride) == "55CD678 ", "nor with Every Vehicle, on that one");
+        const Entity ride = g_ride;
+        g_ride = Entity{0x77, 0x44}; frames(60);
+        check(plateOf(g_ride) == "VICE CIT", "the next one you drive gets it");
+        write("LUCIA"); write("JASON 1"); frames(60);
+        check(plateOf(g_ride) == "JASON 1 " && plateOf(ride) == "55CD678 ", "and a new text");
+        pick("Every Vehicle You Drive");
+        g_ride = Entity{0x78, 0x44}; frames(60);
+        check(plateOf(g_ride) == "12AB345 ", "switched off: no more of them");
+        g_ride = ride;
+        pick("Put It On");
+        tap(VK_BACK); tap(VK_BACK);
+        g_inCar = wasIn; frames(2);
+    }
+
     const auto garage = [] {
         std::ifstream f(std::filesystem::path(hook::folder() + L"Octane\\garage.txt"), std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(f), {});
@@ -1656,8 +1730,8 @@ int main(int argc, char** argv) {
     g_inCar = true;
     g_parts = {12, 21, 22, 0x83FD8E1A};  // another hood, another paint and an engine
     tap(VK_RETURN); tap(VK_RETURN);
-    check(said("Saved as V-STR") && said("Saved as V-STR 2") && has("V-STR 2|") && has("|0000000C,00000015,00000016,83FD8E1A\n"),
-          "Save This Vehicle keeps the model and its parts");
+    check(said("Saved as V-STR") && said("Saved as V-STR 2") && has("V-STR 2|") && has("|0000000C,00000015,00000016,83FD8E1A|JASON 1\n"),
+          "Save This Vehicle keeps the model, its parts and your plate");
     pick("V-STR 2");
     check(drawn("Spawn It") && drawn("Model") && drawn("V-STR"), "its page");
     pick("Rename");
@@ -1670,13 +1744,14 @@ int main(int argc, char** argv) {
     pick("Spawn It"); frames(120);
     check(g_spawned.size() == spawnedBefore + 1 && g_spawned.back() == spawner::modelKey("vstr") && said("Spawned Race Car") &&
           sorted() == Ids{12, 21, 22, 0x83FD8E1A}, "Spawn It brings the same model, with just the parts that were on it");
+    check(plateOf(Entity{0x100 + g_spawned.size(), 0x44}) == "JASON 1 ", "and with your plate");
     g_parts = {11, 2, 3};
     pick("Update");
     check(said("Press again to replace what was saved") && !has("0000000B"), "Update asks first");
     tap(VK_DOWN); tap(VK_RETURN);
     check(said("Press again to delete it") && has("Race Car|"), "and its first press doesn't count for Delete");
     pick("Update"); tap(VK_RETURN);
-    check(said("Updated Race Car") && has("|0000000B,00000002,00000003\n"), "twice: what is on it now");
+    check(said("Updated Race Car") && has("|0000000B,00000002,00000003|JASON 1\n"), "twice: what is on it now");
     g_parts.push_back(0xAA5F0C9F);
     tap(VK_RETURN); tap(VK_RETURN);
     g_parts = {1, 2, 3};
@@ -2111,10 +2186,6 @@ int main(int argc, char** argv) {
     frames(60);
 
     {  // Shortcuts, in Settings
-        const auto saidAfter = [](size_t from, const char* text) {
-            for (size_t i = from; i < g_said.size(); ++i) if (g_said[i] == text) return true;
-            return false;
-        };
         for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
         pick("Settings"); pick("Shortcuts");
         check(drawn("Noclip Key") && drawn("Repair Vehicle") && drawn("Flip Upright") && drawn("To Waypoint"), "Shortcuts: Noclip's and the rest");
@@ -2178,10 +2249,6 @@ int main(int argc, char** argv) {
         check(std::fabs(tape.length() - 20) < 0.1 && tape.end() < ended - 9.9, "what came after is cut off");
     }
     {  // and in the game
-        const auto saidAfter = [](size_t from, const char* text) {
-            for (size_t i = from; i < g_said.size(); ++i) if (g_said[i] == text) return true;
-            return false;
-        };
         const auto drive = [](int n) { for (int i = 0; i < n; ++i) { g_pos.y += 20.f / 60; frames(1); } };
         const Vector3 wasAt = g_pos;
         const bool wasIn = g_inCar, wasLoaded = g_loaded;

@@ -572,7 +572,7 @@ void fillSettings(Page& page) {
         }
         s_sureUntil = 0;
         // Not options: what you've seen, your favorites, and where Noclip left you.
-        const int changed = config::reset({"menu.seen", "spawner.favorites", "noclip.floating"});
+        const int changed = config::reset({"menu.seen", "spawner.favorites", "plate.text", "noclip.floating"});
         note(format("settings: reset to default, %d changed", changed));
         say(changed ? "Every option is back to its default" : "Every option was already at its default");
         refresh();

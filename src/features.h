@@ -87,6 +87,14 @@ std::string nameOf(uint64_t key);  // of a model; empty when the list doesn't ha
 void bring(uint64_t model, const std::string& name, const std::function<std::string(const Vehicle&)>& dress);
 }  // namespace spawner
 
+namespace plate {
+void start();
+menu::Page* page();
+std::string own(const Vehicle& v);  // the text it was given here; empty: none
+void give(const Vehicle& v, const std::string& text);  // put on as soon as the vehicle is drawn, and kept there
+void tick(double now);
+}  // namespace plate
+
 namespace garage {
 menu::Page* page();  // the vehicles you saved
 }  // namespace garage

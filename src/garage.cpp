@@ -13,7 +13,7 @@ namespace {
 
 constexpr size_t kMost = 50, kLongestName = 20;
 
-struct Saved { std::string name; uint64_t model = 0; std::vector<uint32_t> parts; };
+struct Saved { std::string name; uint64_t model = 0; std::vector<uint32_t> parts; std::string plate; };  // `plate`: your own text on it
 std::vector<Saved> g_saved;
 bool g_read = false;
 int g_shown = -1;         // the one its page shows
@@ -36,16 +36,18 @@ void read() {
         s.model = std::strtoull(cells[1].c_str(), nullptr, 16);
         for (const std::string& part : race::logic::cut(cells[2], ','))
             if (const uint32_t id = uint32_t(std::strtoul(part.c_str(), nullptr, 16))) s.parts.push_back(id);
+        if (cells.size() > 3) s.plate = cells[3];
         if (!s.name.empty() && s.model && !s.parts.empty()) g_saved.push_back(s);
     }
     note(format("garage: %d vehicles", int(g_saved.size())));
 }
 
 bool write() {
-    std::string out = "# Octane's garage, in the order the vehicles were saved: name|model|parts\n";
+    std::string out = "# Octane's garage, in the order the vehicles were saved: name|model|parts, and |plate if it has your own\n";
     for (const Saved& s : g_saved) {
         out += s.name + format("|%016llX|", static_cast<unsigned long long>(s.model));
         for (size_t i = 0; i < s.parts.size(); ++i) out += format(i ? ",%08X" : "%08X", s.parts[i]);
+        if (!s.plate.empty()) out += "|" + s.plate;
         out += "\n";
     }
     if (keep(hook::home() + L"garage.txt", out)) return true;
@@ -74,6 +76,7 @@ Saved current() {
     }
     s.model = modelOf(v);
     s.parts = hook::parts(v);
+    s.plate = plate::own(v);
     if (s.parts.empty() || !s.model) {
         s.parts.clear();
         say("This vehicle can't be saved");
@@ -98,6 +101,7 @@ void spawn() {
     const Saved& s = g_saved[size_t(g_shown)];
     later::run([s] {
         spawner::bring(s.model, s.name, [&s](const Vehicle& v) {
+            plate::give(v, s.plate);
             const int off = shop::wear(v, s.parts);
             return off < 0 ? std::string(", but its parts couldn't be put on") : off ? format(", but %d part%s", off, off == 1 ? " differs" : "s differ") : std::string();
         });
@@ -112,6 +116,7 @@ void update() {
     if (now.model != s.model) return say("That's another model: save it as a new one");
     if (!sure("Press again to replace what was saved")) return;
     s.parts = now.parts;
+    s.plate = now.plate;
     if (write()) say("Updated " + s.name);
 }
 
@@ -158,7 +163,7 @@ menu::Page* page() {
     s_page.news = {"garage"};
     s_page.fill = [](menu::Page& p) {
         read();
-        p.button("Save This Vehicle", "Keeps the vehicle you're in with its paint, wheels, upgrades and every other part.", save).fresh = "garage";
+        p.button("Save This Vehicle", "Keeps the vehicle you're in with its paint, wheels, upgrades, your own plate text and every other part.", save).fresh = "garage";
         if (!g_saved.empty()) p.heading(format("Saved (%d)", int(g_saved.size())));
         for (size_t i = 0; i < g_saved.size(); ++i)
             p.open(g_saved[i].name, &s_vehicle, "Spawn it, rename it, update it, or delete it.").pick = [i] { g_shown = int(i); };

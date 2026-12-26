@@ -59,6 +59,7 @@ void script() {
     goback::start();
     cash::start();
     vehicle::start();
+    plate::start();
     shop::start();
     shortcuts::start();
     spawner::start();
@@ -85,6 +86,7 @@ void script() {
             cash::tick(now);
             shop::tick(now);     // before Unbreakable, which protects the tank as well
             vehicle::tick(now);
+            plate::tick(now);
             speedo::tick(now);
             perf::tick(now);
             shortcuts::tick();

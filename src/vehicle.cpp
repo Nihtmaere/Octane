@@ -260,7 +260,7 @@ void flipIt() { flip(); }
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Vehicle";
-    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move", "wash", "perf"};
+    s_page.news = {"fuel", "boost", "bike", "nokey", "autorepair", "brakes", "speedo_move", "wash", "perf", "plate"};
     s_page.fill = [](menu::Page& p) {
         p.button("Repair", "Fixes and washes the vehicle you're in.", repair);
         p.button("Wash", "Cleans it inside and out: dust, mud and blood. Damage stays.", wash).fresh = "wash";
@@ -272,6 +272,7 @@ menu::Page* page() {
         p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.").fresh = "fuel";
         p.toggle("Infinite Boost", &g_boost.on, "Nitrous never runs out, in any vehicle that has it. The Mod Shop fits it, under Performance.").fresh = "boost";
         p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
+        p.open("License Plate", plate::page(), "Your own text on the plates.").fresh = "plate";
         p.open("Speedometer", speedo::page(), "A dial with your speed.");
         p.open("Performance Test", perf::page(), "Times 0-60 mph, 0-100 km/h, 0-100 mph and the quarter mile from a standstill.").fresh = "perf";
     };

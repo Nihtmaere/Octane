@@ -63,7 +63,8 @@ struct Naming {
     std::string text;
     int letter = 0;
     void start(const std::string& now = "");
-    void fill(Page& p, size_t most, std::function<void(const std::string&)> keep);  // keep: Save was picked, with a name
+    // keep: Save was picked, with a name. `what` it is, when it isn't a name.
+    void fill(Page& p, size_t most, std::function<void(const std::string&)> keep, const std::string& what = "name");
 };
 
 void start(Page* first);                     // before config::load: binds the menu's own settings

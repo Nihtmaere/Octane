@@ -38,6 +38,7 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
   code is used.
 - **oakboat/gta6master** (MIT) and **VISE**: how a vehicle is unlocked and its immobilizer cleared (lock state 1 and two flags), for No Key Needed.
 - **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
+- **VISE** by letilav0 (MIT): the game's routines that read, write and show the text of a license plate, and where a vehicle keeps its copy.
 - **VISE** by letilav0 (MIT): where the game keeps whether a mission is running, and that turning a vehicle stops it, for Rewind.
 - **Kerosene** (MIT), its catalog of weapon parts, found with **ReSerendipity** (issue 223) and **Maxello1** (issue 122): which parts each gun
   takes and which of them need another, in `src/attach_data.h`. **VISE** by letilav0 (MIT): the natives that put parts on the weapon in
