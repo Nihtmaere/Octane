@@ -11,7 +11,7 @@
 // A character map there begins with the address image + 0xABC4750, then its count and capacity; each of its entries is
 // {bucket, key, owner}. The owner holds the key at +0x0C, the lead's number at +0x10, a scope at +0x14 and the record's address at
 // +0x50; the record starts 8 bytes in. Levels count from 0: the app shows 1.
-// The memory is searched for the map only while the Training page asks for it, a megabyte a frame, and every read and write goes
+// The memory is searched for the map only while the Training page or Lock Skills asks for it, a megabyte a frame, and every read and write goes
 // through Windows, which says no instead of crashing if the game has just moved things.
 #include "features.h"
 
@@ -74,6 +74,11 @@ Binding g_bound[2];
 uint64_t g_scan = 0;            // how far the search has come
 bool g_searching = false, g_searched = false;  // g_searched: a whole search is done
 Binding g_found[2];
+
+// Lock Skills: the values as they were when it was switched on, and the health or stamina that went with them.
+struct Kept { bool known = false; Value value; int attribute = -1; };
+Switch g_lock;
+Kept g_kept[2][kSkills];
 bool g_twice[2];                // found in two places: not trusted
 
 // ---- the game's memory ----------------------------------------------------------------------------------------------------------
@@ -304,7 +309,7 @@ void writeBefore() {
 }
 
 // ---- changing a level -----------------------------------------------------------------------------------------------------------
-bool put(int who, Skill s, const Value& want) {
+bool put(int who, Skill s, const Value& want, bool quiet = false) {
     Record r;
     uint64_t at;
     if (!fits(who, s, want) || !sameArena() || !resolve(g_bound[who], who, &r, &at)) return false;
@@ -324,7 +329,8 @@ bool put(int who, Skill s, const Value& want) {
         statistic(who, s, want.level);
         alongside(who, s, old.level, want.level);
     }
-    note(format("training: %s's %s %d/%d/%d -> %d/%d/%d", kWho[who], kLower[s], old.level, old.points, old.sessions, want.level,
+    g_kept[who][s] = {};  // a lock keeps the new one
+    if (!quiet) note(format("training: %s's %s %d/%d/%d -> %d/%d/%d", kWho[who], kLower[s], old.level, old.points, old.sessions, want.level,
                 want.points, want.sessions));
     return true;
 }
@@ -389,13 +395,80 @@ void backToBefore() {
     else say(put_back ? "The training levels are back as they were" : "Nothing was changed here");
 }
 
+// ---- Lock Skills ----------------------------------------------------------------------------------------------------------------
+// It must never carry one save's levels into another. A save that is loaded stops the frames, moves the records, or changes many levels at
+// once: after any of these the values are taken as they are, for some seconds, before the lock holds them again.
+constexpr double kSettle = 10;
+double g_settled = 0;           // from when it holds them
+
+int reward(int who, Skill s) {
+    const int id = s == kFocus ? -1 : characterId(who);
+    return id < 0 ? -1 : attribute(id, s == kStrength ? kMaxHealth : kMaxStamina);
+}
+
+void keepSkills(double now) {
+    Value is[2][kSkills];
+    bool there[2];
+    int moved = 0;
+    for (int w = 0; w < 2; ++w) {
+        there[w] = true;
+        for (int s = 0; s < kSkills; ++s) {
+            there[w] = there[w] && get(w, Skill(s), &is[w][s]);
+            moved += there[w] && g_kept[w][s].known && g_kept[w][s].value.level != is[w][s].level;
+        }
+    }
+    if (moved >= 3) {
+        note(format("training: %d levels changed at once, a save was loaded: the lock takes them as they are", moved));
+        g_settled = now + kSettle;
+    }
+    for (int w = 0; w < 2; ++w) {
+        for (int s = 0; there[w] && s < kSkills; ++s) {
+            Kept& k = g_kept[w][s];
+            if (!k.known || now < g_settled || k.value == is[w][s]) {
+                k = {true, is[w][s], reward(w, Skill(s))};
+                continue;
+            }
+            const Kept was = k;
+            const bool level = was.value.level != is[w][s].level;
+            if (!put(w, Skill(s), was.value, !level)) continue;
+            const int id = characterId(w);  // the game may have given or taken the level's health already, or not
+            if (level && id >= 0 && was.attribute > 0) setAttribute(w, id, s == kStrength ? kMaxHealth : kMaxStamina, was.attribute);
+            k = was;
+            static bool s_told = false;
+            if (!s_told) note(format("training: the lock put %s's %s back", kWho[w], kLower[s]));
+            s_told = true;
+        }
+    }
+}
+
+void lockTick(double now) {
+    static double s_last = 0, s_look = 0;
+    static Timer timer{0.5};
+    const bool stopped = now > s_last + 2;  // a loading screen, or the pause menu
+    s_last = now;
+    const Change change = g_lock.step();
+    if (change != Change::None) for (auto& who : g_kept) for (Kept& k : who) k = {};
+    if (!g_lock.on) return;
+    if (stopped) g_settled = now + kSettle;
+    if (change == Change::On && (ready(0) || ready(1))) {  // switched on in the menu: it holds from now
+        g_settled = 0;
+        say("Training skills locked");
+    }
+    if (g_searching || !timer.due(now)) return;
+    if (ready(0) || ready(1)) return keepSkills(now);
+    g_settled = now + kSettle;
+    if (now < s_look) return;
+    s_look = now + 20;
+    startSearch();
+}
+
 menu::Page g_page;
 
 }  // namespace
 
 menu::Page* page() {
     g_page.title = "Training";
-    g_page.news = {"training"};
+    g_page.news = {"training", "skills_lock"};
     g_page.hidden = true;  // filling it starts the look for the levels
     g_page.fill = [](menu::Page& p) {
         if (!g_searching && !ready(0) && !ready(1) && !g_searched) startSearch();
@@ -413,6 +486,8 @@ menu::Page* page() {
             });
             return;
         }
+        p.toggle("Lock Skills", &g_lock.on, "Keeps these levels as they are now: training doesn't raise them, and time doesn't lower them. "
+                 "You can still change them here.").fresh = "skills_lock";
         for (int who = 0; who < 2; ++who) {
             p.heading(kWho[who]);
             if (!ready(who)) {
@@ -442,9 +517,12 @@ menu::Page* page() {
     return &g_page;
 }
 
-void tick() {
+void start() { config::bind("training.lock_skills", &g_lock.on); }
+
+void tick(double now) {
+    lockTick(now);
     if (!g_searching) return;
-    if (!menu::isOpen()) {  // nobody is looking: it starts again when the page is shown
+    if (!menu::isOpen() && !g_lock.on) {  // nobody is looking: it starts again when the page is shown
         g_searching = false;
         return;
     }

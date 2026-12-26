@@ -55,7 +55,7 @@ bool onRecord(const Ped& me) {
     return _UNNAMED::_0x15FA506FF1BA23FF(me, 0, Entity{}, TRUE) || _UNNAMED::_0x15FA506FF1BA23FF(me, 4, Entity{}, TRUE);
 }
 
-void clearWanted() {
+void forget() {
     const Ped me = game::me();
     if (!me.valid()) return;
     const bool before = onRecord(me);
@@ -82,11 +82,109 @@ void clearWanted() {
     _UNNAMED::_0xF5035A70634ED585();
     AUDIO::CANCEL_ALL_POLICE_REPORTS();
     note(format("wanted: cleared, on record %d -> %d", int(before), int(onRecord(me))));
+}
+
+// ---- the stars ---------------------------------------------------------------------------------------------------------------
+// The game's call for a level raises and lowers it. The sixth star needs more: the game holds the wanted score one point under it until
+// the highest level is 6 and the highest score 20000, which its own script sets when you earn that star (Kerosene's notes, tried in game).
+constexpr int kMostStars = 6;
+Switch g_lock;                  // Lock Wanted Level, for this session only: nobody wants to load a save with the police on them
+int g_locked = 0;
+int g_asked = -1;               // the stars you chose on the row, until they are there
+double g_askedAt = 0, g_nextTry = 0;
+int g_tries = 0;
+int g_limit = -1;               // the game's highest level from before Octane changed it; -1: not changed
+
+int stars() { return PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()); }
+
+void limit(int most) {
+    const int now = PLAYER::GET_MAX_WANTED_LEVEL();
+    if (g_limit < 0) g_limit = now > 0 ? now : 5;
+    if (now != most) PLAYER::SET_MAX_WANTED_LEVEL(most);
+}
+void unlimit() {
+    if (g_limit >= 0) PLAYER::SET_MAX_WANTED_LEVEL(g_limit);
+    g_limit = -1;
+}
+
+void askFor(int level) {
+    g_asked = level;
+    g_askedAt = seconds();
+    g_tries = 0;
+    g_nextTry = 0;
+}
+
+void turnStars(int by) {
+    if (g_neverWanted.on) return say("Never Wanted is on: switch it off first");
+    const int from = g_asked >= 0 ? g_asked : g_lock.on ? g_locked : stars();
+    askFor(std::clamp(from + by, 0, kMostStars));
+    if (g_lock.on) g_locked = g_asked;
+}
+
+void clearWanted() {
+    g_lock.on = false;  // or it would bring them straight back
+    g_asked = -1;
+    forget();
     say("The police lost you, and forgot you");
+}
+
+void keepStars(const Ped& me, double now) {
+    const Change lock = g_lock.step();
+    if (g_neverWanted.on) {
+        g_asked = -1;
+        if (lock != Change::On) return;
+        g_lock.on = false;
+        g_lock.step();
+        say("Never Wanted is on: switch it off first");
+        return;
+    }
+    if (lock == Change::On) {
+        g_locked = g_asked >= 0 ? g_asked : stars();
+        g_tries = 0;
+        say(format("Wanted level locked at %d", g_locked));
+    }
+    const int is = stars();
+    if (!g_lock.on && g_asked < 0) {
+        if (g_limit >= 0 && is < kMostStars) unlimit();  // while you have the sixth star, its limit stays
+        return;
+    }
+    if (g_asked >= 0 && now < g_askedAt + 0.6) return;   // you may still be choosing
+    if (PED::IS_PED_DEAD_OR_DYING(me, TRUE)) return;
+    const int want = g_lock.on ? g_locked : g_asked;
+    if (g_lock.on || want == kMostStars) limit(want);
+    if (is == want) {
+        if (g_asked >= 0) {
+            note(format("wanted: %d stars after %d tries", is, g_tries));
+            say(want ? format("Wanted level: %d", want) : std::string("Wanted level: none"));
+        }
+        g_asked = -1;
+        g_tries = 0;
+        return;
+    }
+    if (now < g_nextTry) return;
+    if (g_tries >= 8) {
+        if (g_asked >= 0) {
+            note(format("wanted: asked for %d stars, it stays at %d (most %d)", want, is, PLAYER::GET_MAX_WANTED_LEVEL()));
+            say(format("The game keeps your wanted level at %d", is));
+        }
+        g_asked = -1;
+        g_nextTry = now + 5;  // a lock goes on asking, but slowly: each try can be a crime reported
+        if (!g_lock.on) return;
+    } else {
+        ++g_tries;
+        g_nextTry = now + 0.8;
+    }
+    if (g_tries == 1) note(format("wanted: %d stars, going to %d", is, want));
+    if (!want || (is > want && g_tries > 2)) forget();   // it won't come down by itself: from nothing, then
+    else {
+        if (want == kMostStars) PLAYER::_SET_MAX_WANTED_LEVEL_2(20000);
+        PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL(me, want);
+    }
 }
 
 void neverWanted(const Ped& me, bool on) {
     if (on) {
+        unlimit();
         if (const int limit = PLAYER::GET_MAX_WANTED_LEVEL()) g_maxWanted = limit;
         PLAYER::CLEAR_PLAYER_WANTED_LEVEL(me);
     } else {
@@ -166,7 +264,13 @@ menu::Page* page() {
     static menu::Page s_page, s_wanted, s_movement;
     s_wanted.title = "Wanted Level";
     s_wanted.fill = [](menu::Page& p) {
-        p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars.");
+        menu::Row& row = p.button("Stars", "Left and Right raise and lower your wanted level, from none to six.", [] {});
+        row.turn = turnStars;
+        row.value = [] { return format("%d", g_asked >= 0 ? g_asked : stars()); };
+        row.fresh = "stars";
+        p.toggle("Lock Wanted Level", &g_lock.on, "Keeps the stars you have now: they don't go up, and you don't lose them. Change them with Stars. "
+                 "Off again when the game starts.").fresh = "stars_lock";
+        p.toggle("Never Wanted", &g_neverWanted.on, "Crimes don't give you stars. While it is on, Lock Wanted Level waits.");
         p.toggle("Everyone Ignores You", &g_ignored.on, "People, gangs and the police leave you alone.");
         p.button("Clear Wanted Level", "Ends the chase, and the police forget you: your crime, your records, the heat on your outfit, "
                  "looks and vehicle, and the reports not made yet. They don't come back for it.", clearWanted);
@@ -179,7 +283,8 @@ menu::Page* page() {
         noclip::rows(p);
     };
     s_page.title = "Player";
-    s_page.news = {"focus", "regen", "training", "clean"};
+    s_wanted.news = {"stars", "stars_lock"};
+    s_page.news = {"focus", "regen", "training", "clean", "stars", "stars_lock", "skills_lock"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
@@ -216,6 +321,8 @@ void tick(double now) {
     if (reload != Change::None || !same) g_held = 1;
     const Change wanted = g_neverWanted.step();
     if (wanted != Change::None) neverWanted(me, wanted == Change::On);
+    static Timer police{0.25};
+    if (police.due(now)) keepStars(me, now);
 
     const bool focusOn = g_focus.step() == Change::On;
     static Timer meter{0.1};

@@ -13,7 +13,7 @@ scratch. It has only been tried on jaxe so far.
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
 - **Search:** a box at the top of Home finds any option on any page by part of its name, and uses it right there
-- **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
+- **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), your wanted level up and down from none to six stars, and a lock that keeps it, noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer);
   suppressors and **attachments** for the gun in your hands (scopes, magazines, barrels, grips, stocks, lights and more, on 55 guns), remembered
   for each gun and never written to your save
@@ -33,7 +33,7 @@ scratch. It has only been tried on jaxe so far.
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places, out of the way in mod shops and cutscenes
 - **Performance Test** (under Vehicle): 0-60 mph, 0-100 km/h, 0-100 mph and the quarter mile with its speed, from a standstill on the game's clock; your last run and your best in that vehicle
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
-- **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, and Back To Before
+- **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, Back To Before, and a lock that keeps them as they are
 - **Shortcuts** (in Settings): teleport to the waypoint and back, repair, flip upright, heal, clear wanted, refill ammo and god mode on a key, or on R1 / RB + a button you pick, with the menu closed
 - **Settings:** the menu key and place, and Reset to Default (your garage, outfits, saved places, races, favorites and training stay)
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is

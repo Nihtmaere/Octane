@@ -200,6 +200,8 @@ float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
 Vector3 g_pos;
 std::map<uint32_t, float> g_score;
+int g_stars = 0, g_mostScore = 17010, g_raises = 0;  // the wanted level, the highest score, how often a level was set
+bool g_noLowering = false, g_starsStuck = false;
 int g_wantedCleared = 0, g_incidentGone = 0, g_heatCleared = 0, g_reportsCancelled = 0;  // Clear Wanted Level
 // The story's script memory, as Training finds it: a character map with Jason and Lucia, and their records.
 namespace fake {
@@ -428,7 +430,7 @@ void stubs() {
     n[0xCE552407408387F8ull] = [](const Cells&, uint64_t* r) { r[0] = g_cinematicCam; };
     n[0xA89B909E4BE89767ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_room); };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
-    n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); };
+    n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); g_stars = std::min(g_stars, g_maxStars); };
     n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
     n[0x6C660BB25792A0F9ull] = [](const Cells&, uint64_t* r) { give(r, g_pos); };
     n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) { ++g_moves; g_pos = arg<Vector3>(a, 2); };
@@ -449,7 +451,16 @@ void stubs() {
     n[0xE368BC003B701E68ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x37FD10C1898043D5ull] = [](const Cells& a, uint64_t* r) { *reinterpret_cast<int64_t*>(a[1]) = -1; r[0] = 1; };
     n[0x6A19A1115B220A20ull] = [](const Cells& a, uint64_t* r) { fake::g_stats.push_back({reinterpret_cast<uint32_t*>(a[0])[1], int(a[1])}); r[0] = 1; };
-    n[0x6D738559B1B46693ull] = [](const Cells&, uint64_t*) { ++g_wantedCleared; };
+    n[0x6D738559B1B46693ull] = [](const Cells&, uint64_t*) { ++g_wantedCleared; g_stars = 0; };
+    n[0xF6740262543ACD06ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_stars); };
+    n[0xEA51341D15921F32ull] = [](const Cells& a, uint64_t*) { g_mostScore = int(a[0]); };
+    n[0x88C97E5E37D82C5Full] = [](const Cells& a, uint64_t*) {  // six only with the score for it; a stubborn game doesn't lower
+        ++g_raises;
+        const int to = std::min(int(a[2]), g_mostScore >= 17011 && g_maxStars == 6 ? 6 : 5);
+        if (g_starsStuck || (to < g_stars && g_noLowering)) return;
+        g_stars = to;
+        g_maxStars = std::max(g_maxStars, to);
+    };
     n[0xC6083B9EAAA46238ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
     n[0x2BEDDB95C60D4E45ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x9551F511A302F0F2ull] = [](const Cells& a, uint64_t*) { g_incidentGone = int(a[0]); };
@@ -956,15 +967,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 4, "a dot on each new feature");
+    check(dots() == 5, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(here() == "Clean Up" && dots() == 4, "also while you are on it");
+    check(here() == "Clean Up" && dots() == 5, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
-    check(dots() == 3, "not after that: only the ones not seen yet");
+    check(dots() == 4, "not after that: only the ones not seen yet");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -1023,15 +1034,51 @@ int main(int argc, char** argv) {
     g_hasFocus = true; tap(VK_RETURN); g_focus = 2; frames(60);
     check(g_focus == 2, "switched off, it drains as usual");
     on("God Mode");
-    check(dots() == 1, "it goes when you have seen it, whatever is switched on: Training is left");
+    check(dots() == 2, "it goes when you have seen it, whatever is switched on: Wanted Level and Training are left");
     frames(90);
     check(settings().find("regen,") != std::string::npos && settings().find("focus,") != std::string::npos, "and settings.ini remembers that");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
     check(g_maxStars == 0, "Never Wanted: no stars allowed");
     tap(VK_LEFT); frames(2);
     check(g_maxStars == 5, "Left switches it off: the game's limit is back");
-    g_wantedCleared = 0;
-    on("Clear Wanted Level"); tap(VK_RETURN);
+    on("Stars"); tap(VK_RIGHT); tap(VK_RIGHT); tap(VK_RIGHT);
+    check(drawn("< 3 >") && g_stars == 0, "Stars: you can go on choosing first");
+    frames(120);
+    check(g_stars == 3 && g_raises == 1 && said("Wanted level: 3") && g_maxStars == 5, "then it is set, once");
+    if (pictures) picture("wanted");
+    tap(VK_LEFT); frames(120);
+    check(g_stars == 2 && g_raises == 2, "Left lowers it");
+    g_noLowering = true; tap(VK_LEFT); frames(300);
+    check(g_stars == 1 && g_wantedCleared > 0, "if the game won't lower it, it goes by way of none");
+    g_noLowering = false;
+    for (int i = 0; i < 7; ++i) tap(VK_RIGHT);
+    frames(200);
+    check(g_stars == 6 && g_mostScore == 20000 && drawn("< 6 >"), "the sixth star");
+    tap(VK_LEFT); frames(120);
+    check(g_stars == 5 && g_maxStars == 5, "below it the game's own limit is back");
+    g_starsStuck = true; g_raises = 0; tap(VK_LEFT); g_wantedCleared = 0; g_stars = 5;
+    g_natives[0x6D738559B1B46693ull] = [](const Cells&, uint64_t*) { ++g_wantedCleared; };
+    frames(900);
+    check(said("The game keeps your wanted level at 5") && g_raises + g_wantedCleared <= 8, "a game that won't isn't asked forever");
+    g_natives[0x6D738559B1B46693ull] = [](const Cells&, uint64_t*) { ++g_wantedCleared; g_stars = 0; };
+    g_starsStuck = false; g_stars = 2;
+    on("Lock Wanted Level"); tap(VK_RETURN); frames(60);
+    check(said("Wanted level locked at 2") && g_maxStars == 2, "Lock Wanted Level: no more stars than now");
+    g_stars = 0; frames(120);
+    check(g_stars == 2, "and none is lost");
+    on("Stars"); tap(VK_RIGHT); tap(VK_RIGHT); frames(120);
+    check(g_stars == 4 && g_maxStars == 4, "Stars changes what is locked");
+    on("Never Wanted"); tap(VK_RETURN); g_stars = 0; frames(120);
+    check(g_stars == 0 && g_maxStars == 0, "Never Wanted goes before the lock");
+    tap(VK_RETURN); frames(120);
+    check(g_stars == 4 && g_maxStars == 4, "and the lock is back after it");
+    on("Lock Wanted Level"); tap(VK_RETURN); frames(60); g_stars = 1; frames(120);
+    check(g_stars == 1 && g_maxStars == 5, "switched off: the game's limit is back, and the stars are the game's");
+    tap(VK_RETURN); frames(60);
+    g_wantedCleared = 0; g_incidentGone = g_heatCleared = g_reportsCancelled = 0;
+    on("Clear Wanted Level"); tap(VK_RETURN); frames(120);
+    check(g_stars == 0 && g_maxStars == 5, "Clear Wanted Level ends the lock");
+    check(settings().find("lock_wanted") == std::string::npos, "the lock isn't kept for the next time");
     check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
           said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
@@ -1884,7 +1931,7 @@ int main(int argc, char** argv) {
     tap(VK_BACK); pick("Training");
     check(drawn("Looking for their levels..."), "Training looks for their levels first");
     frames(3);
-    check(drawn("< 2 of 4 >") && drawn("1 of 4") && drawn("3 of 4") && drawn("4 of 4"), "and shows them");
+    check(drawn("2 of 4") && drawn("Lock Skills") && drawn("1 of 4") && drawn("3 of 4") && drawn("4 of 4"), "and shows them");
     on("Strength"); tap(VK_RIGHT);
     check(fake::field(0, 0x14) == 2 && fake::field(0, 0x18) == 0 && fake::field(0, 0x1C) == 0 && fake::field(0, 4) == 10 &&
           said("Jason's strength: 3 of 4"), "Right: Jason's strength goes up a level, from nothing in it, with the body to match");
@@ -1906,6 +1953,40 @@ int main(int argc, char** argv) {
     tap(VK_RIGHT); tap(VK_LEFT); tap(VK_LEFT);
     check(fake::field(1, 0x14) == 2 && fake::field(1, 4) == 9 && fake::g_attr[2][30] == 120, "and back down, losing a level's health");
     if (pictures) picture("training");
+    // Lock Skills
+    const auto skill = [](int who, size_t at) -> int32_t& { return fake::field(who, at); };
+    on("Lock Skills"); tap(VK_RETURN); frames(60);
+    check(said("Training skills locked"), "Lock Skills");
+    const int strength = skill(0, 0x14), health = fake::g_attr[1][30], points = skill(1, 0x24);
+    skill(1, 0x24) = points + 40; frames(60);
+    check(skill(1, 0x24) == points, "points from a workout are taken back");
+    skill(0, 0x14) = strength - 1; skill(0, 4) = 4 * (strength - 1) + 2; frames(60);
+    check(skill(0, 0x14) == strength && skill(0, 4) == 4 * strength + 2 && fake::g_attr[1][30] == health, "a level the game took is back, and no health too much");
+    skill(0, 0x14) = strength - 1; skill(0, 4) = 4 * (strength - 1) + 2; fake::g_attr[1][30] = health - 10; frames(60);
+    check(skill(0, 0x14) == strength && fake::g_attr[1][30] == health, "nor too little when the game took that as well");
+    on("Focus"); tap(VK_LEFT); frames(60);
+    check(skill(0, 0x2C) == 2, "the page can still change them");
+    tap(VK_RIGHT); frames(60);
+    check(skill(0, 0x2C) == 3, "and the lock holds the new level");
+    tap(VK_BACK); frames(60);
+    skill(1, 0x24) = points + 40; frames(60);
+    check(skill(1, 0x24) == points, "it works with the page closed");
+    g_testClock += 5; skill(1, 0x24) = points + 7; frames(900);
+    check(skill(1, 0x24) == points + 7, "a loading screen: another save's levels are left as they are");
+    skill(1, 0x24) = points; frames(60);
+    check(skill(1, 0x24) == points + 7, "and held from then on");
+    {
+        const int32_t was[3] = {skill(0, 0x14), skill(0, 0x20), skill(0, 0x2C)};
+        skill(0, 0x14) = skill(0, 0x20) = skill(0, 0x2C) = 0; skill(0, 4) = 2; frames(900);
+        check(!skill(0, 0x14) && !skill(0, 0x20) && !skill(0, 0x2C), "all levels at once: a save too");
+        skill(0, 0x14) = was[0]; skill(0, 0x20) = was[1]; skill(0, 0x2C) = was[2]; skill(0, 4) = 4 * was[0] + 2; frames(900);
+        check(skill(0, 0x14) == was[0], "and back");
+    }
+    skill(1, 0x24) = points; pick("Training"); frames(3);
+    on("Lock Skills"); tap(VK_RETURN); frames(60);
+    skill(1, 0x24) = points + 9; frames(60);
+    check(skill(1, 0x24) == points + 9, "switched off, they are the game's again");
+    skill(1, 0x24) = points;
     on("Back To Before"); tap(VK_RETURN);
     check(fake::field(0, 0x14) == 1 && fake::field(0, 0x18) == 50 && fake::field(0, 0x1C) == 2 && fake::field(0, 4) == 6 &&
           fake::field(0, 0x20) == 0 && fake::field(0, 0x24) == 10 && fake::field(0, 0x2C) == 2 && fake::field(0, 0x30) == 5 &&
@@ -1920,7 +2001,7 @@ int main(int argc, char** argv) {
           fake::field(0, 0x14) == 1, "a save loading: nothing is written, and the page says so");
     fake::g_there = true;
     pick("Look Again"); frames(3);
-    check((drawn("2 of 4") || drawn("< 2 of 4 >")) && drawn("Back To Before"), "Look Again finds them");
+    check((drawn("2 of 4") || drawn("< 2 of 4 >")) && drawn("Lock Skills"), "Look Again finds them");
     // The pad and the open menu. GameInput's bits: 1 Menu, 4 A, 8 B, 0x100 D-pad Left, 0x800 R1.
     g_held = {0x4 | 0x1, 0, 1.f, 0.5f, 0, 0.7f, 0};
     check(gameSees().buttons == 0x1 && gameSees().rightTrigger == 0, "menu open: no shooting and no buttons, but Options still pauses");

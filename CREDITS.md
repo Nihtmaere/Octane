@@ -26,6 +26,7 @@ Octane is by Nihtmaere. It is built on tools made for building on, and on facts 
 - **GTA 6 save editor** by Ethan Aldrich (MIT, https://github.com/0x000NULL/gta6-save-editor): which parts go in which slot, for the colors,
   finishes and lights in `src/colors.h`. Their names are from Kerosene's data files (MIT).
 - **VISE** by letilav0 (MIT): the native that tells the color of a paint, and the one that takes all dirt off a vehicle.
+- **Gamen0ut**, pull request 58 to Kerosene: how the game gives the sixth star, for Stars and Lock Wanted Level.
 - **Syarx**, pull request 85 to Kerosene (after worldsmith by worldsmithh): which calls make the police forget you, for Clear Wanted
   Level. None of the code is used.
 - **D-E-N-U**, pull request 262 to Kerosene (asked for by **jonaaa20**, its issue 240): which parts are the game's vehicle armor, how much each

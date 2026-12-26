@@ -62,6 +62,7 @@ void script() {
     speedo::start();
     race::start();
     story::start();
+    training::start();
     unlocks::start();
     world::start();
     wardrobe::start();
@@ -89,7 +90,7 @@ void script() {
             story::tick(now);
             unlocks::tick(now);
             world::tick(now);
-            training::tick();
+            training::tick(now);
             guard::tick(now);
         }
         hud::wipe(now);

@@ -103,7 +103,8 @@ void tick(double now);
 
 namespace training {
 menu::Page* page();  // Jason's and Lucia's strength, cardio and focus levels
-void tick();         // the search for them, a step a frame while the page wants it
+void start();
+void tick(double now);  // the search for them, a step a frame while the page or the lock wants it, and Lock Skills
 }  // namespace training
 
 namespace places {
