@@ -2,6 +2,8 @@
 // on is set again twice a second.
 #include "features.h"
 
+#include <algorithm>
+
 namespace player {
 namespace {
 
