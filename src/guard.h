@@ -21,6 +21,6 @@ void close();                   // before the plugin is unloaded
 void filter(PadState* pad, uint32_t what);
 // A pad button's bit in GameInput, 0 for one it has none for (the triggers).
 uint32_t bitOf(DWORD code);
-// Buttons that, pressed with RB / R1 held, are a shortcut of Octane's and not for the game. D-pad Left, which opens the menu, always is.
+// Buttons that, pressed while RB / R1 is held, are a shortcut of Octane's and not for the game. D-pad Left, which opens the menu, always is.
 void shortcuts(uint32_t bits);
 }  // namespace guard

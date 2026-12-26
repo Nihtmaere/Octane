@@ -16,7 +16,7 @@ using CurrentReading = HRESULT(__stdcall*)(void*, int kind, void* device, void**
 using InputKind = int(__stdcall*)(void*);
 using GetState = bool(__stdcall*)(void*, void* state);
 
-std::atomic<uint32_t> g_what{0}, g_hidden{0}, g_hiddenTriggers{0}, g_reads{0}, g_shortcuts{0};
+std::atomic<uint32_t> g_what{0}, g_hidden{0}, g_hiddenTriggers{0}, g_reads{0}, g_shortcuts{0}, g_down{0};
 std::atomic<ULONGLONG> g_asked{0};
 std::atomic<int> g_inside{0};   // calls of the game's that are in our code right now
 uint32_t g_next = 0;
@@ -133,15 +133,17 @@ Found install() {
 }  // namespace
 
 void filter(PadState* pad, uint32_t what) {
-    const uint32_t down = pad->buttons;
+    const uint32_t down = pad->buttons, pressed = down & ~g_down.exchange(down);
     uint32_t hide = (what & kButtons) ? down & ~uint32_t(kMenuButton) : down & g_hidden.load();
-    if (down & kRightShoulder) hide |= down & (kDpadLeft | g_shortcuts.load());  // the press that opens the menu, and shortcuts
+    // The press that opens the menu, and shortcuts. Only what is pressed after R1: L1 held for the game's wheel, where R1 turns the
+    // page, stays the game's.
+    if (down & kRightShoulder) hide |= pressed & (kDpadLeft | g_shortcuts.load());
     g_hidden = hide;
     pad->buttons = down & ~hide;
     uint32_t triggers = g_hiddenTriggers.load();
     float* const value[] = {&pad->leftTrigger, &pad->rightTrigger};
     for (uint32_t i = 0; i < 2; ++i) {
-        const bool pressed = *value[i] > 0.08f, mine = pressed && ((what & kTriggers) || (triggers >> i & 1));
+        const bool pulled = *value[i] > 0.08f, mine = pulled && ((what & kTriggers) || (triggers >> i & 1));
         triggers = (triggers & ~(1u << i)) | uint32_t(mine) << i;
         if (mine || (what & kTriggers)) *value[i] = 0;
     }

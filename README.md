@@ -14,6 +14,9 @@ scratch. It has only been tried on jaxe so far.
 
 - **Search:** a box at the top of Home finds any option on any page by part of its name, and uses it right there
 - **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), your wanted level up and down from none to six stars, and a lock that keeps it, noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
+- **Rewind** (under Player > Movement): hold a button of your choice and you, or the vehicle you drive, go back along the way you came, up to
+  30 seconds; let go and carry on from there, as fast as you were. Only you and the vehicle go back, not the traffic or the police. Off in
+  missions and races
 - **Weapons:** every weapon in the game, infinite ammo (with or without reloading), refill (giving weapons needs ViceHook 0.6.0 or newer);
   suppressors and **attachments** for the gun in your hands (scopes, magazines, barrels, grips, stocks, lights and more, on 55 guns), remembered
   for each gun and never written to your save

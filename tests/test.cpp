@@ -8,6 +8,7 @@
 #include "../src/look.h"
 #include "../src/pad.h"
 #include "../src/race_logic.h"
+#include "../src/rewind_logic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -266,6 +267,9 @@ Entity g_entering;               // the vehicle you are walking up to
 int g_lockState = 2, g_immobilized = 2;  // the doors' lock (1: open), and the immobilizer's two flags still set
 bool g_burst = false, g_onWheels = true;
 float g_forward = 0;             // the car's speed along its nose
+bool g_mission = false;
+Vector3 g_turned, g_flung;       // how you, or the car, are turned; the speed given to it
+int g_flings = 0;
 
 bool g_places = true;            // the game says which weapon is where
 uint32_t g_holster = 0;          // what is in a handgun's place
@@ -340,6 +344,9 @@ void stubs() {
     n[0x0522993D57192214ull] = [](const Cells& a, uint64_t* r) { r[0] = g_burst && a[2] == 1; };
     n[0xD69AB11FF2A2EE6Aull] = [](const Cells&, uint64_t* r) { r[0] = g_onWheels; };
     n[0x95BE623A0D24F67Eull] = [](const Cells&, uint64_t* r) { give(r, game::vec(0.1f, g_forward, 0)); };
+    n[0x3CD34B701F635079ull] = [](const Cells&, uint64_t* r) { give(r, g_turned); };
+    n[0x0121BBE16337CEB2ull] = [](const Cells& a, uint64_t*) { g_turned = arg<Vector3>(a, 2); };
+    n[0x91692E90E3664484ull] = [](const Cells& a, uint64_t*) { ++g_flings; g_flung = arg<Vector3>(a, 2); };
     n[0xEB31C3C7A18DFDD6ull] = [](const Cells&, uint64_t* r) { give(r, 1.f / 60); };
     n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
     n[0xCAC43A3DF62352DDull] = [](const Cells&, uint64_t* r) { r[0] = g_bottle > 0; };
@@ -590,6 +597,7 @@ void testUnlock(uint32_t item, uint8_t flags) { locks::g_flags[item - 1] = flags
 
 int64_t testBank(int64_t amount) { return g_bank = std::min<int64_t>(100000, g_bank + amount); }
 
+bool testMission() { return g_mission; }
 bool pad::testState(VhPad* out) {
     if (g_padOn) *out = g_padNow;
     return g_padOn;
@@ -967,15 +975,15 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 5, "a dot on each new feature");
+    check(dots() == 6, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
     tap(VK_GAMEPAD_DPAD_DOWN);
-    check(here() == "Clean Up" && dots() == 5, "also while you are on it");
+    check(here() == "Clean Up" && dots() == 6, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
-    check(dots() == 4, "not after that: only the ones not seen yet");
+    check(dots() == 5, "not after that: only the ones not seen yet");
     tap(VK_GAMEPAD_DPAD_UP);
     if (pictures) picture("footer_xbox");
     on("Movement");
@@ -1034,7 +1042,7 @@ int main(int argc, char** argv) {
     g_hasFocus = true; tap(VK_RETURN); g_focus = 2; frames(60);
     check(g_focus == 2, "switched off, it drains as usual");
     on("God Mode");
-    check(dots() == 2, "it goes when you have seen it, whatever is switched on: Wanted Level and Training are left");
+    check(dots() == 3, "it goes when you have seen it, whatever is switched on: Wanted Level, Movement and Training are left");
     frames(90);
     check(settings().find("regen,") != std::string::npos && settings().find("focus,") != std::string::npos, "and settings.ini remembers that");
     pick("Wanted Level"); pick("Never Wanted"); frames(40);
@@ -2141,6 +2149,107 @@ int main(int argc, char** argv) {
         check(said("To Waypoint has no key now"), "Delete removes it");
         on("God Mode"); tap(VK_GAMEPAD_A); tap(VK_GAMEPAD_X);
         check(said("God Mode has no combo now"), "and Square or X the combo");
+        frames(60);
+    }
+
+    {  // Rewind: the tape
+        using namespace goback::logic;
+        const auto alike = [](float a, float b) { return std::fabs(a - b) < 0.002f; };
+        bool same = true;
+        for (float x : {-1.2f, 0.f, 0.7f}) for (float y : {-3.f, 0.f, 1.5f}) for (float z : {-2.5f, 0.f, 3.f}) {
+            const Point back = toAngles(fromAngles({x, y, z}));
+            same = same && alike(back.x, x) && alike(back.y, y) && alike(back.z, z);
+        }
+        check(same, "Rewind: angles come back as they were");
+        const Point half = toAngles(between(fromAngles({0, 0, 3.0f}), fromAngles({0, 0, -3.0f}), 0.5f));
+        check(std::fabs(half.z) > 3.1f, "halfway goes the short way around");
+        Tape tape;
+        for (int i = 0; i <= 60 * 40; ++i) { Moment m; m.at.x = float(i) / 60 * 10; tape.add(1.0 / 60, m); }
+        check(tape.length() > 29.9 && tape.length() < 30.1, "the tape keeps 30 seconds");
+        check(alike(tape.speed(tape.end() - 5).x, 10) && alike(tape.at(tape.end() - 5).at.x, tape.at(tape.end()).at.x - 50), "where you were 5 seconds ago, and how fast");
+        const double ended = tape.end();
+        const Moment still = tape.at(ended);
+        for (int i = 0; i < 600; ++i) tape.add(1.0 / 60, still);
+        check(tape.end() == ended, "standing still takes no tape");
+        Tape walk;
+        for (int i = 0; i <= 600; ++i) { Moment m; m.at.x = float(i) / 60; walk.add(1.0 / 60, m); }
+        check(std::fabs(walk.speed(walk.end() - 1).x - 1) < 0.05f, "a slow walk is as slow on the tape");
+        tape.cut(ended - 10);
+        check(std::fabs(tape.length() - 20) < 0.1 && tape.end() < ended - 9.9, "what came after is cut off");
+    }
+    {  // and in the game
+        const auto saidAfter = [](size_t from, const char* text) {
+            for (size_t i = from; i < g_said.size(); ++i) if (g_said[i] == text) return true;
+            return false;
+        };
+        const auto drive = [](int n) { for (int i = 0; i < n; ++i) { g_pos.y += 20.f / 60; frames(1); } };
+        const Vector3 wasAt = g_pos;
+        const bool wasIn = g_inCar, wasLoaded = g_loaded;
+        const float wasBody = g_health[1];
+        for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+        pick("Player"); pick("Movement"); on("Rewind");
+        check(here() == "Rewind" && drawn("None"), "Rewind: no button to begin with");
+        tap(VK_GAMEPAD_A); combo(VK_GAMEPAD_LEFT_SHOULDER);
+        check(drawn("RB + LB"), "RB + LB");
+        on("Rewind Speed"); tap(VK_LEFT); tap(VK_LEFT);
+        check(drawn("< 1.0x >"), "as fast as it happened");
+        if (pictures) picture("movement");
+        tap(VK_F12); frames(2);
+        const auto hold = [&](bool down) {
+            padKey(VK_GAMEPAD_RIGHT_SHOULDER, down); padKey(VK_GAMEPAD_LEFT_SHOULDER, down);
+        };
+        g_inCar = true; g_loaded = true; g_pos = game::vec(100, 0, 5); g_turned = Vector3{};
+        frames(5); drive(300);
+        const float farthest = g_pos.y;
+        g_health[1] = 0.3f; frames(1);
+        const int fixedUntil = g_fixed;
+        g_held = {}; gameSees();
+        g_held.buttons = 0x400; gameSees(); g_held.buttons = 0xC00;  // the game's wheel: LB held, RB turns its page
+        check(gameSees().buttons == 0xC00 && gameSees().buttons == 0xC00, "LB before RB: the game keeps both");
+        padKey(VK_GAMEPAD_LEFT_SHOULDER, true); padKey(VK_GAMEPAD_RIGHT_SHOULDER, true); frames(2);
+        check(!g_frozen, "and it is no rewind");
+        hold(false); g_held = {}; gameSees();
+        g_held.buttons = 0x800; gameSees(); g_held.buttons = 0xC00;
+        check(gameSees().buttons == 0x800 && gameSees().buttons == 0x800, "RB before LB: the game doesn't get the LB");
+        g_held.buttons = 0x400;
+        check(gameSees().buttons == 0, "not even when RB is let go first");
+        g_held = {}; gameSees();
+        hold(true); frames(120);
+        check(g_frozen && drawn("REWIND") && g_pos.y < farthest - 30 && g_pos.y > farthest - 45, "held: you go back the way you came");
+        if (pictures) picture("rewind");
+        g_flings = 0;
+        hold(false); frames(5);
+        check(!g_frozen && !drawn("REWIND") && g_flings == 3 && std::fabs(g_flung.y - 20) < 0.5f, "let go: on from there, as fast as you were");
+        check(g_fixed == fixedUntil + 1 && g_health[1] > 0.85f, "and the crash didn't happen to the car");
+        const float there = g_pos.y;
+        hold(true); frames(900);
+        check(!g_frozen && g_pos.y < 1 && there > 1, "at the end of the tape it holds you, then lets go by itself");
+        hold(false); frames(2);
+        g_pos.y = 0; frames(2); drive(120);
+        g_pos.x += 500; frames(5);
+        size_t from = g_said.size();
+        hold(true); frames(2);
+        check(!g_frozen && saidAfter(from, "Nothing to rewind yet"), "never back across a teleport");
+        hold(false); drive(120);
+        g_mission = true; frames(2); from = g_said.size();
+        hold(true); frames(2);
+        check(!g_frozen && saidAfter(from, "No rewind during a mission"), "not in a mission");
+        hold(false); g_mission = false; frames(2); drive(120);
+        g_loaded = false;
+        hold(true); frames(60); hold(false); frames(5);
+        check(g_frozen, "held still while the ground there loads");
+        g_loaded = true; frames(2);
+        check(!g_frozen, "and let go when it has");
+        drive(120);
+        hold(true); frames(30);
+        check(g_frozen, "going back once more");
+        g_inCar = false; frames(2);
+        check(!g_frozen, "taken out of the vehicle: it is let go");
+        hold(false); frames(2);
+        for (int i = 0; i < 8 && !drawn("HOME"); ++i) tap(g_drawn.empty() ? VK_F12 : VK_BACK);
+        pick("Player"); pick("Movement"); on("Rewind"); tap(VK_GAMEPAD_A); tap(VK_GAMEPAD_X);
+        check(said("Rewind has no combo now"), "X alone takes the button away");
+        g_inCar = wasIn; g_loaded = wasLoaded; g_health[1] = wasBody; g_pos = wasAt; g_turned = Vector3{};
         frames(60);
     }
 

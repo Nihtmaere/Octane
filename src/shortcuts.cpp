@@ -15,7 +15,7 @@ struct Shortcut {
     const char* help;
     const char* keyName;          // its settings
     const char* comboName;
-    void (*run)();
+    void (*run)();                // null: Rewind, which lasts while it is held
     int key = 0, combo = 0;
 };
 
@@ -34,10 +34,14 @@ Shortcut g_list[] = {
     {"Clear Wanted Level", "Ends the chase, and the police forget you.", "shortcuts.wanted.key", "shortcuts.wanted.combo", player::clearWantedLevel},
     {"Refill Ammo", "Fills the gun in your hands and your spare bullets for it.", "shortcuts.ammo.key", "shortcuts.ammo.combo", weapons::refillAmmo},
     {"God Mode", "Switches God Mode on and off.", "shortcuts.god.key", "shortcuts.god.combo", god},
+    {"Rewind", "Hold it to go back the way you came, up to 30 seconds. Not in missions or races.", "shortcuts.rewind.key", "shortcuts.rewind.combo", nullptr},
 };
 constexpr int kCount = int(sizeof g_list / sizeof g_list[0]);
 
+Shortcut& g_rewind = g_list[kCount - 1];
+
 std::atomic<int> g_pressed{-1};   // from the key handler: which one to run
+std::atomic<int> g_holding{0};    // the key or button that is held for Rewind
 
 void set(Shortcut& s) {
     const bool pad = menu::input() != menu::Input::Keyboard;
@@ -63,6 +67,14 @@ std::string shown(const Shortcut& s) {
     if (s.combo) text = menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " + " + menu::padName(s.combo);
     if (s.key) text += (text.empty() ? "" : ", ") + menu::keyName(s.key);
     return text.empty() ? std::string("None") : text;
+}
+
+void row(menu::Page& p, Shortcut& s) {
+    const std::string how = menu::input() == menu::Input::Keyboard ?
+        " Press Enter, then the key. Delete removes it." :
+        " Press " + menu::padName(VK_GAMEPAD_A) + ", then hold " +
+            menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " and press a button. The game doesn't get that button.";
+    p.button(s.label, std::string(s.help) + " With the menu closed." + how, [&s] { set(s); }).value = [&s] { return shown(s); };
 }
 
 }  // namespace
@@ -94,13 +106,8 @@ menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Shortcuts";
     s_page.fill = [](menu::Page& p) {
-        const std::string how = menu::input() == menu::Input::Keyboard ?
-            " Press Enter, then the key. Delete removes it." :
-            " Press " + menu::padName(VK_GAMEPAD_A) + ", then hold " +
-                menu::padName(VK_GAMEPAD_RIGHT_SHOULDER) + " and press a button. The game doesn't get that button.";
         noclip::shortcutRows(p);
-        for (Shortcut& s : g_list)
-            p.button(s.label, std::string(s.help) + " With the menu closed." + how, [&s] { set(s); }).value = [&s] { return shown(s); };
+        for (Shortcut& s : g_list) row(p, s);
     };
     return &s_page;
 }
@@ -111,11 +118,24 @@ bool key(DWORD code) {
     if (pad && !menu::shoulder()) return false;
     for (int i = 0; i < kCount; ++i)
         if ((pad ? g_list[i].combo : g_list[i].key) == int(code)) {
-            g_pressed = i;
+            if (g_list[i].run) g_pressed = i;
+            else g_holding = int(code);
             return true;
         }
     return false;
 }
+
+void released(DWORD code) {
+    int held = int(code);
+    g_holding.compare_exchange_strong(held, 0);
+}
+
+void rewindRow(menu::Page& p) {
+    row(p, g_rewind);
+    p.rows.back().fresh = "rewind";
+}
+bool rewindSet() { return g_rewind.key || g_rewind.combo; }
+bool rewindHeld() { return g_holding != 0; }
 
 void tick() {
     uint32_t bits = guard::bitOf(DWORD(noclip::combo()));

@@ -35,6 +35,12 @@ void shortcutRows(menu::Page& page);  // Noclip Key and Noclip Combo
 void tick(double now);
 }  // namespace noclip
 
+namespace goback {
+void start();                   // also frees a player left floating by a plugin reload
+void rows(menu::Page& page);
+void tick(double now);
+}  // namespace goback
+
 namespace vehicle {
 void start();
 menu::Page* page();
@@ -52,6 +58,7 @@ void tick(double now);
 
 namespace perf {
 menu::Page* page();             // Performance Test: 0-60, 0-100 and the quarter mile
+bool busy();
 void tick(double now);
 }  // namespace perf
 
@@ -115,6 +122,7 @@ menu::Page* saved();  // the spots you saved
 namespace race {
 void start();
 menu::Page* page();
+bool busy();                    // racing, or recording a route
 bool key(DWORD code);           // true: it was the race key
 int keyCode();
 void tick(double now);
@@ -137,6 +145,10 @@ void start();
 menu::Page* page();             // in Settings
 std::string refused(int code, bool pad);  // why it can't be a shortcut; empty: it can
 bool key(DWORD code);           // true: a shortcut's key or combo, run at the next tick
+void released(DWORD code);
+void rewindRow(menu::Page& page);  // Rewind's button, which works while it is held
+bool rewindSet();
+bool rewindHeld();
 void tick();
 }  // namespace shortcuts
 

@@ -283,10 +283,13 @@ menu::Page* page() {
         p.toggle("No Ragdoll", &g_noRagdoll.on, "Hits and falls don't knock you over.");
         p.heading("Fly");
         noclip::rows(p);
+        p.heading("Rewind");
+        goback::rows(p);
     };
+    s_movement.news = {"rewind"};
     s_page.title = "Player";
     s_wanted.news = {"stars", "stars_lock"};
-    s_page.news = {"focus", "regen", "training", "clean", "stars", "stars_lock", "skills_lock"};
+    s_page.news = {"focus", "regen", "training", "clean", "stars", "stars_lock", "skills_lock", "rewind"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);

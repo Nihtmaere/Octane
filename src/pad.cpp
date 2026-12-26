@@ -145,7 +145,10 @@ void tick(double now, void (*key)(DWORD code, bool down)) {
     const WORD down = ours ? g_now.buttons : WORD(0);
     const WORD changed = WORD(down ^ g_told);
     g_told = down;
-    for (const auto& k : kKeys) if (changed & k.bit) key(k.code, (down & k.bit) != 0);
+    // R1 first: pressed together with another button, within one frame, the two are a combo.
+    constexpr WORD kR1 = 0x0200;
+    if (changed & kR1) key(VK_GAMEPAD_RIGHT_SHOULDER, (down & kR1) != 0);
+    for (const auto& k : kKeys) if (changed & k.bit & ~kR1) key(k.code, (down & k.bit) != 0);
 }
 
 bool state(VhPad* out) {

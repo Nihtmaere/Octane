@@ -484,6 +484,7 @@ menu::Page* page() {
 }
 
 int keyCode() { return g_key; }
+bool busy() { return running() || g_state == State::Recording; }
 
 bool key(DWORD code) {
     if (!g_key || int(code) != g_key) return false;

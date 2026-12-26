@@ -35,11 +35,13 @@ void onKey(DWORD code, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     const bool press = !isUp && !wasDown;
     const bool typed = menu::types(code);  // a letter for the search isn't a key to fly with
     hook::setKeyDown(int(code), !isUp && !typed);
+    if (isUp) shortcuts::released(code);
     if (press && !typed && !menu::askingKey() && (noclip::key(code) || race::key(code) || shortcuts::key(code))) return;
     menu::key(code, !isUp, wasDown != FALSE);
 }
 
 void onPad(DWORD code, bool down) {
+    if (!down) shortcuts::released(code);
     if (down && !menu::askingKey() && (noclip::key(code) || shortcuts::key(code))) return;
     menu::key(code, down, false);
 }
@@ -54,6 +56,7 @@ void script() {
     menu::start(&g_home);
     player::start();
     noclip::start();
+    goback::start();
     cash::start();
     vehicle::start();
     shop::start();
@@ -87,6 +90,7 @@ void script() {
             shortcuts::tick();
             teleport::tick(now);
             race::tick(now);
+            goback::tick(now);
             story::tick(now);
             unlocks::tick(now);
             world::tick(now);

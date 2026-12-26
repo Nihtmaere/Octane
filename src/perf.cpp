@@ -148,6 +148,8 @@ std::string resultText(const Result& r, int i) { return i < kMarkCount ? timeTex
 
 }  // namespace
 
+bool busy() { return g_state == State::Waiting || g_state == State::Ready || g_state == State::Running; }
+
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Performance Test";
