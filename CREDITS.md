@@ -1,6 +1,6 @@
 # Credits
 
-Octane is by Nihtmaere. It is built on tools made for building on, and on facts other people found and published:
+Octane is by isolyrc. It is built on tools made for building on, and on facts other people found and published:
 
 - **ViceHook** by Ethan Aldrich (MIT, https://github.com/0x000NULL/vicehook): the script hook Octane runs on. `sdk/inc` is its SDK,
   from commit 39a09cc; its licence is `sdk/LICENSE`. How its menu calls some natives was used as a

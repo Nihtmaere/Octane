@@ -1,5 +1,5 @@
 # Octane - the clothes and looks of Jason and Lucia in game build 1.0.2.1, with the names the game gives them.
-# From Kerosene's wardrobe catalog (MIT), with the gloves of passers-by from its list of their clothes, Billy's Heist Gloves and the Sinfrontera Heist Bandana, found by Nihtmaere.
+# From Kerosene's wardrobe catalog (MIT), with the gloves of passers-by from its list of their clothes, Billy's Heist Gloves and the Sinfrontera Heist Bandana, found by isolyrc.
 # C: a kind. S: a style of it. Then its pieces: item|m, f or a for any body|color
 
 C|T-Shirts & Tops
