@@ -46,6 +46,14 @@ void unlock(const Vehicle& v) {
     vh::invoke<void>(0xE0EF4FFB6A7C23C7ull, v, FALSE);  // the immobilizer: without this you would have to hot-wire it
 }
 
+// Waits for a model. True: it is there, and has to be released.
+bool load(uint64_t key) {
+    requestModel(key);
+    for (const double until = seconds() + 10; !modelLoaded(key); WAIT(0))
+        if (seconds() > until) return releaseModel(key), false;
+    return true;
+}
+
 using Dress = std::function<std::string(const Vehicle&)>;
 
 // `room` and `seat`: how far in front of you it needs to be, and whether it has a driver's seat.
@@ -54,14 +62,7 @@ void make(uint64_t key, const std::string& name, float room, bool seat, const Dr
         note(format("spawn %s: the game has no model %016llX", name.c_str(), static_cast<unsigned long long>(key)));
         return say("The game doesn't have the " + name);
     }
-    requestModel(key);
-    for (const double until = seconds() + 10; !modelLoaded(key);) {
-        if (seconds() > until) {
-            releaseModel(key);
-            return say("The " + name + " didn't load");
-        }
-        WAIT(0);
-    }
+    if (!load(key)) return say("The " + name + " didn't load");
     const Ped me = game::me();
     const Entity from = game::mover();
     if (!me.valid()) return;
@@ -185,6 +186,16 @@ void bring(uint64_t model, const std::string& name, const std::function<std::str
             if (modelKey(kind.models[i].model) == model) return make(model, name, kind.ahead, hasSeat(kind), dress);
     make(model, name, 12.f, true, dress);  // one the list doesn't have: far enough for most
 }
+
+Vehicle create(uint64_t model, const Vector3& at, float heading) {
+    Vehicle v;
+    if (!modelValid(model) || !load(model)) return v;
+    const bool made = spawnVehicle(model, at, heading, &v) && exists(v);
+    releaseModel(model);
+    return made ? v : Vehicle();
+}
+
+void erase(const Vehicle& v) { remove(v); }
 
 void start() {
     config::bind("spawner.get_in", &g_getIn);

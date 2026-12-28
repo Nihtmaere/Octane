@@ -31,7 +31,8 @@ scratch. It has only been tried on jaxe so far.
 - **My Garage:** save the vehicle you're in with every part on it and your own plate, name it, and spawn it again any time (`Octane\garage.txt`)
 - **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
-  (`Octane\races.txt`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
+  and your **ghost**: your fastest run drives along as a see-through vehicle you can't bump into
+  (`Octane\races.txt` and `Octane\ghosts`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
 - **Speedometer:** a round dial that lights up with your speed, in mph or km/h, in three sizes and places, out of the way in mod shops and cutscenes

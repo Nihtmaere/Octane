@@ -65,6 +65,7 @@ void script() {
     spawner::start();
     speedo::start();
     race::start();
+    ghost::start();
     story::start();
     training::start();
     unlocks::start();

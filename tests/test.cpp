@@ -7,6 +7,7 @@
 #include "../src/guard.h"
 #include "../src/look.h"
 #include "../src/pad.h"
+#include "../src/ghost_logic.h"
 #include "../src/race_logic.h"
 #include "../src/rewind_logic.h"
 
@@ -204,6 +205,8 @@ int g_clock = 5000, g_marks = 0;     // the game's clock in milliseconds; marker
 float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
 Vector3 g_pos;
+struct { Vector3 at, turned; bool frozen = false, solid = true, visible = true; int look = 255, moves = 0; } g_ghost;  // the vehicle that isn't yours
+bool isGhost(const Entity& e) { return e.valid() && e.a >= 0x100 && e != g_ride; }
 std::map<uint32_t, float> g_score;
 int g_stars = 0, g_mostScore = 17010, g_raises = 0;  // the wanted level, the highest score, how often a level was set
 bool g_noLowering = false, g_starsStuck = false;
@@ -348,8 +351,10 @@ void stubs() {
     n[0x0522993D57192214ull] = [](const Cells& a, uint64_t* r) { r[0] = g_burst && a[2] == 1; };
     n[0xD69AB11FF2A2EE6Aull] = [](const Cells&, uint64_t* r) { r[0] = g_onWheels; };
     n[0x95BE623A0D24F67Eull] = [](const Cells&, uint64_t* r) { give(r, game::vec(0.1f, g_forward, 0)); };
-    n[0x3CD34B701F635079ull] = [](const Cells&, uint64_t* r) { give(r, g_turned); };
-    n[0x0121BBE16337CEB2ull] = [](const Cells& a, uint64_t*) { g_turned = arg<Vector3>(a, 2); };
+    n[0x3CD34B701F635079ull] = [](const Cells& a, uint64_t* r) { give(r, isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned); };
+    n[0x0121BBE16337CEB2ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned) = arg<Vector3>(a, 2); };
+    n[0xF6BAC47309907DF6ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.solid = a[2] != 0; };
+    n[0xE2618458F20896D4ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.look = int(a[2]); };
     n[0x91692E90E3664484ull] = [](const Cells& a, uint64_t*) { ++g_flings; g_flung = arg<Vector3>(a, 2); };
     n[0xEB31C3C7A18DFDD6ull] = [](const Cells&, uint64_t* r) { give(r, 1.f / 60); };
     n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
@@ -414,7 +419,7 @@ void stubs() {
     n[0x05EF7715930F2528ull] = [](const Cells&, uint64_t* r) { r[0] = g_carProofs; };
     n[0x9076F4470511F663ull] = [](const Cells& a, uint64_t*) { g_carProofs = uint32_t(a[2]); };
     n[0x0368842118780FA2ull] = [](const Cells& a, uint64_t* r) { r[0] = uint32_t(a[1]) == 0x7C407083 ? uint64_t(g_cash) : 0; };
-    n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { g_visible = a[2] != 0; };
+    n[0x37B27ED0E86B4B03ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.visible : g_visible) = a[2] != 0; };
     n[0x33E80177B03DA5B6ull] = [](const Cells& a, uint64_t* r) {  // a piece of clothing: person, item and pack, the rest of its key
         const uint32_t item = uint32_t(a[2]);
         r[0] = testLoaded(item) && a[3] == 0xFF0F0001 && a[4] == 1;
@@ -442,9 +447,13 @@ void stubs() {
     n[0xA89B909E4BE89767ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_room); };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); g_stars = std::min(g_stars, g_maxStars); };
-    n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { g_frozen = a[2] != 0; };
+    n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.frozen : g_frozen) = a[2] != 0; };
     n[0x6C660BB25792A0F9ull] = [](const Cells&, uint64_t* r) { give(r, g_pos); };
-    n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) { ++g_moves; g_pos = arg<Vector3>(a, 2); };
+    n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) {
+        if (isGhost(arg<Entity>(a, 0))) return ++g_ghost.moves, void(g_ghost.at = arg<Vector3>(a, 2));
+        ++g_moves;
+        g_pos = arg<Vector3>(a, 2);
+    };
     n[0x3954A11BDFD4E440ull] = [](const Cells&, uint64_t* r) { r[0] = g_waypoint; };
     n[0x3C0878C4D64CF2F8ull] = [](const Cells&, uint64_t* r) { give(r, game::vec(500, 600, 0)); };
     n[0xAD4630A3414E9FF6ull] = [](const Cells&, uint64_t* r) { r[0] = g_loaded; };
@@ -855,6 +864,33 @@ void races() {
     slow.car = 7;
     check(p2p.put(slow) && p2p.records.size() == 2 && p2p.best(1)->car == r.car, "another vehicle has its own");
 
+    {   // A ghost: 20 moments a second, and the finish however soon it comes.
+        namespace gl = ghost::logic;
+        gl::Ghost run;
+        run.car = 0x3907B800D6180FB1ull;
+        run.carName = "Pmp|700";
+        run.parts = {1, 0x8BC8BE8D};
+        for (int i = 1; i <= 600; ++i) {
+            const float t = float(i) / 60;
+            run.add({t, {100 + t * 30, -9000.123f, 12}, goback::logic::fromAngles({0.1f, 0, t})}, i == 600);
+        }
+        check(run.usable() && run.moments.size() > 190 && run.moments.size() < 202 && std::fabs(run.time() - 10) < 1e-4, "a ghost keeps 20 moments a second, and the finish");
+        gl::Ghost again;
+        const std::string text = gl::write(run);
+        check(gl::read(text, &again) && again.car == run.car && again.carName == "Pmp 700" && again.parts == run.parts && again.moments.size() == run.moments.size(), "its file comes again");
+        const gl::Moment m = again.at(5.025);
+        check(std::fabs(m.at.x - 250.75f) < 0.05f && std::fabs(m.at.y + 9000.123f) < 0.01f && std::fabs(goback::logic::toAngles(m.turn).z + 0) < 3.2f &&
+                  std::fabs(std::remainder(goback::logic::toAngles(m.turn).z - 5.025f, 6.2831853f)) < 0.01f, "between two moments it is on the way");
+        check(again.at(-1).at.x < 102 && std::fabs(again.at(99).at.x - 400) < 0.05f, "before GO at the start, afterwards at the finish");
+        std::string dos;
+        for (char c : text) dos += c == '\n' ? std::string("\r\n") : std::string(1, c);
+        check(gl::read(dos, &again), "a file saved by an editor counts");
+        check(!gl::read(text.substr(0, text.size() / 2), &again) && !gl::read("", &again) && !gl::read("\n", &again) && !gl::read("ghost|1|5000|1|x|\n0 0 0 nan", &again),
+              "a file cut short or damaged doesn't");
+        run.add({10.001, {1, 2, 3}, {}}, true);
+        check(run.time() > 10.0005 && gl::read(gl::write(run), &again), "a finish right after another moment takes its place");
+        check(gl::look(2) == 0 && gl::look(30) == gl::kLook && gl::look(6) > 0 && gl::look(6) < gl::kLook, "it fades out where it would be in your way");
+    }
     // races.txt: out and in again.
     p2p.name = "Dock | Run";
     loop.name = "Block";
@@ -956,7 +992,7 @@ int main(int argc, char** argv) {
     check(drawn("Player") && drawn("Settings"), "F12 opens the menu");
     check(pictured("key_enter") && pictured("key_sides", false) && drawn("Close") && !drawn("Back"), "the footer shows the keys, and dims what the row can't do");
     if (pictures) picture("home");
-    check(dots() == 10, "Home: dots where something new is, Search, Player, Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings");
+    check(dots() == 11, "Home: dots where something new is, Search, Player, Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Street Races, Teleport, World and Settings");
     tap(VK_DOWN);
     if (pictures) picture("home_player");
     tap(VK_UP);
@@ -1112,7 +1148,7 @@ int main(int argc, char** argv) {
     check(g_wantedCleared == 1 && g_incidentGone == 7 && g_heatCleared == 5 && g_reportsCancelled == 1 &&
           said("The police lost you, and forgot you"), "Clear Wanted Level: the stars, the crime, the heat on you and the police reports");
     tap(VK_BACK); tap(VK_BACK);
-    check(dots() == 9, "Home: Player (Training), Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Teleport, World and Settings still have something new");
+    check(dots() == 10, "Home: Player (Training), Weapons, Wardrobe, Vehicle, Mod Shop, My Garage, Street Races, Teleport, World and Settings still have something new");
 
     pick("World");
     check(drawn("Clock") && drawn("< 14:05 >") && drawn("Weather") && drawn("The Game's Own"), "World shows the clock and the weather");
@@ -1193,7 +1229,7 @@ int main(int argc, char** argv) {
     g_carShare = g_pedShare = 1; frames(5);
     check(g_carShare == 1 && g_pedShare == 1, "Normal: the game's own again");
     tap(VK_BACK);
-    check(dots() == 8, "Home: the dot on World went once you were in it");
+    check(dots() == 9, "Home: the dot on World went once you were in it");
 
     pick("Weapons");
     check(drawn("Infinite Ammo") && drawn("Pistols"), "Weapons");
@@ -2352,6 +2388,15 @@ int main(int argc, char** argv) {
     check(said("The game added no cash: try again in a moment, outside a mission"), "by hand it says so");
 
     // Street Races, on a straight road to the north.
+    {   // file by file: Windows may hold on to the folder itself for a moment
+        std::error_code wrong;
+        std::vector<std::filesystem::path> old;
+        for (const auto& f : std::filesystem::directory_iterator(hook::folder() + L"Octane\\ghosts", wrong)) old.push_back(f.path());
+        for (const auto& f : old) std::filesystem::remove(f, wrong);
+    }
+    const size_t ghostsBefore = g_spawned.size();
+    const int goneBefore = g_removed;
+    const auto ghostTold = [] { for (const std::string& t : g_drawn) if (t.rfind("GHOST   ", 0) == 0) return true; return false; };
     const auto drive = [](float metres, float speed) {  // metres a second, 60 frames a second
         for (float m = 0; m < metres; m += speed / 60) {
             g_pos.y += speed / 60;
@@ -2397,18 +2442,33 @@ int main(int argc, char** argv) {
     check(g_clock - began > 12000, "the clock ran");
     const std::string first = read();
     check(first.find("best|1|") != std::string::npos, "the best time is saved");
+    const std::filesystem::path ghosts = hook::folder() + L"Octane\\ghosts";
+    const auto ghostFiles = [&ghosts] {
+        std::error_code none;
+        int n = 0;
+        for (const auto& f : std::filesystem::directory_iterator(ghosts, none)) n += f.is_regular_file();
+        return n;
+    };
+    check(ghostFiles() == 1 && g_spawned.size() == ghostsBefore, "and the run is kept as the ghost; there was none to race yet");
     frames(700);
     check(g_drawn.empty() || !drawn("NEW BEST TIME"), "the result goes away");
     tap(VK_F12);
     tap(VK_BACK); on("Race Again"); tap(VK_RETURN); frames(3);
     g_clock += 3000; frames(1);
+    frames(70);  // its vehicle is made and dressed meanwhile
+    check(g_spawned.size() == ghostsBefore + 1 && g_spawned.back() == spawner::modelKey("vstr"), "the second time the ghost's vehicle is made");
+    check(g_ghost.frozen && !g_ghost.solid && !isGhost(g_ride), "held still, with nothing to bump into, and you stay in yours");
     drive(200, 20);
+    check(std::fabs(g_ghost.at.x - 50) < 0.1f && g_ghost.at.y > g_pos.y + 100 && std::fabs(g_ghost.at.z - g_pos.z) < 0.1f, "it drives as fast as you did then, ahead of you");
+    check(g_ghost.visible && g_ghost.look == ghost::logic::kLook && ghostTold(), "see-through, with how far away it is");
+    if (pictures) picture("ghost");
     const auto behind = [] { for (const std::string& t : g_drawn) if (t.find("   +") != std::string::npos) return true; return false; };
     check(behind(), "the second time it says how far behind you are");
     frames(60);
     check(!drawn("CHECKPOINT 2 / 3"), "nothing is drawn while the game is paused");
     g_clock += 16; g_inCar = false; frames(200);
     check(said("Race stopped: you left the vehicle") && g_marks == 0, "leaving the vehicle ends it");
+    check(g_removed == goneBefore + 1, "and the ghost goes with it");
     g_inCar = true;
     tap(VK_F12); pick("Race 2"); pick("Rename");
     for (const char c : std::string("BEACH RUN")) tap(DWORD(c));
@@ -2416,10 +2476,33 @@ int main(int argc, char** argv) {
     tap(VK_RETURN); frames(1);
     check(read().find("race|Beach Run|") != std::string::npos && drawn("HOME  >  STREET RACES  >  BEACH RUN"), "Rename");
     if (pictures) picture("race");
+    // A slower run leaves the ghost as it is; a faster one takes its place; switched off there is none.
+    const auto run = [&](float speed) {
+        const size_t had = g_spawned.size();
+        on("Race"); tap(VK_RETURN); frames(3);
+        g_clock += 3000; frames(1);
+        frames(80);
+        drive(510, speed);
+        frames(700);
+        tap(VK_F12);
+        return int(g_spawned.size() - had);
+    };
+    const auto ghostText = [&ghosts] {
+        std::string all;
+        for (const auto& f : std::filesystem::directory_iterator(ghosts)) all += std::string(std::istreambuf_iterator<char>(std::ifstream(f.path(), std::ios::binary).rdbuf()), {});
+        return all;
+    };
+    const std::string slow = ghostText();
+    const int gone = g_removed;
+    check(run(25) == 1 && ghostText() == slow && g_removed == gone + 1, "a slower run leaves the ghost as it is, and its vehicle goes at the finish");
+    check(run(60) == 1 && ghostText() != slow && ghostFiles() == 1, "a faster one becomes the ghost");
+    check(settings().find("race.ghost") != std::string::npos, "its switch is saved");
     pick("Delete Race");
     check(said("Press again to delete this race") && drawn("Delete Race"), "deleting asks first");
     tap(VK_RETURN); frames(1);
     check(!drawn("Beach Run") && drawn("Dock Run") && read().find("Beach Run") == std::string::npos, "Delete Race");
+    check(ghostFiles() == 0, "and its ghost");
+    check(read().find("race|Dock Run|0|0.50000|1|0000000000000000") == std::string::npos, "a race from before has an id of its own now");
     g_inCar = false;
 
     // Unlocks.

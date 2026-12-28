@@ -62,6 +62,14 @@ void save() {
     if (!out) say("Couldn't save races.txt");
 }
 
+// Told apart by the moment they were made.
+void number(Race& r) {
+    static uint64_t s_last = 0;
+    FILETIME t{};
+    GetSystemTimeAsFileTime(&t);
+    r.id = s_last = std::max(s_last + 1, uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime);
+}
+
 void load() {
     bool old = false;
     std::ifstream in(file(), std::ios::binary);
@@ -74,7 +82,9 @@ void load() {
     int dropped = 0;
     g_races = logic::read(lines, &dropped);
     if (!g_races.empty() || dropped) note(format("race: %d loaded%s, %d damaged entries left out", int(g_races.size()), old ? " from Octane 1.x" : "", dropped));
-    if (old && !g_races.empty()) save();
+    bool fresh = false;  // from before races had an id
+    for (Race& r : g_races) if (!r.id) number(r), fresh = true;
+    if ((old || fresh) && !g_races.empty()) save();
 }
 
 // ---- the marker on the map -----------------------------------------------------------------------------------------------------
@@ -103,6 +113,7 @@ void become(State s) {
 void stop(const char* why) {  // without a time
     if (!running()) return;
     dropMarker();
+    ghost::drop();
     g_run = logic::Run();
     become(State::Idle);
     say(std::string("Race stopped") + (why ? std::string(": ") + why : ""));
@@ -145,6 +156,7 @@ void finishRecording() {
     become(State::Idle);
     if (!ok) return say(format("Too short for a race: drive at least %d m", int(logic::kMinLength)));
     r.name = freeName();
+    number(r);
     g_races.push_back(r);
     save();
     note(format("race: recorded %s, %.0f m, %d checkpoints, %s", r.name.c_str(), r.length(), r.perLap(), r.loop ? "a circuit" : "point to point"));
@@ -167,6 +179,7 @@ void race(int index, bool again) {
     g_before = best ? *best : Record();
     g_splitAt = 0;
     g_newBest = false;
+    ghost::ready(r.id, g_run.laps, r.gates[0].p, r.heading, v);
     become(State::Placing);
     menu::close();
 }
@@ -183,6 +196,8 @@ void finishRace() {
     g_newBest = g_before.time <= 0 || mine.time < g_before.time;
     if (r.put(mine)) save();
     dropMarker();
+    ghost::finished(r.id, mine.laps, mine.carName);
+    ghost::drop();
     note(format("race: %s finished in %.3f s, %d laps, %s%s", r.name.c_str(), mine.time, mine.laps, mine.carName.c_str(), g_newBest ? ", the best so far" : ""));
     become(State::Finished);
 }
@@ -248,10 +263,14 @@ void tickRun(double now) {
             g_run.go = g_go;
             become(State::Racing);
         }
-    } else if (g_moving && g_run.step(g_at, at, g_atClock, clock) > 0) {
-        passed(now);
+    } else if (g_moving) {
+        const bool any = g_run.step(g_at, at, g_atClock, clock) > 0;
+        if (g_run.done()) ghost::record(v, at, g_run.splits.back(), true);
+        else ghost::record(v, at, clock - g_run.go, false);
+        if (any) passed(now);
         if (g_state != State::Racing) return;
     }
+    ghost::tick(now, g_state == State::Racing ? clock - g_run.go : -1, at);
     g_at = at;
     g_atClock = clock;
     g_atTime = now;
@@ -321,6 +340,14 @@ void drawRun(double now, float w, float y) {
     const Vector3 me = game::position(g_car);
     if (next + 1 < total) drawGate(r.target(next + 1), kPurple, 0.4, me, false);
     drawGate(r.target(next), next + 1 == total ? kGreen : kCyan, 0.95, me, true);
+
+    Vector3 ghostAt;
+    if (ghost::visible(&ghostAt)) {
+        const float away = logic::dist(ghostAt, me);
+        float x, top;
+        ghostAt.z += 2.2f;
+        if (away > 12 && onScreen(ghostAt, &x, &top)) shadowed("GHOST   " + lengthText(away), x, top, 0.0165f, kCyan, 0.8);
+    }
 
     panel(w, y, 0.098f);
     hud::write(logic::timeText(g_state == State::Racing ? gameClock() - g_run.go : 0.0), 0.5f, y + 0.032f, 0.046f, tone(kWhite, 1));
@@ -408,6 +435,7 @@ void fillRace(menu::Page& p) {
         laps.value = [] { return valid(g_shown) ? format("%d", g_races[size_t(g_shown)].laps) : std::string(); };
     }
     p.text(r.loop ? "Circuit" : "Point to point", [text = format("%s, %d checkpoints", lengthText(r.length()).c_str(), r.perLap())] { return text; });
+    p.text("Ghost", [text = ghost::about(r.id, r.lapCount())] { return text; });
     p.heading("Best times");
     std::vector<Record> best;
     for (const Record& x : r.records) if (x.laps == r.lapCount()) best.push_back(x);
@@ -421,17 +449,19 @@ void fillRace(menu::Page& p) {
     s_rename.title = "Rename";
     s_rename.fill = fillRename;
     p.open("Rename", &s_rename, "Give it another name.").pick = [] { g_naming.start(); };
-    p.button("Clear Best Times", "Press twice. Forgets the best times of this race, for every number of laps.", [] {
+    p.button("Clear Best Times", "Press twice. Forgets the best times and ghosts of this race, for every number of laps.", [] {
         if (locked() || !sure(1, "Press again to clear its best times")) return;
         g_races[size_t(g_shown)].records.clear();
+        ghost::forget(g_races[size_t(g_shown)].id);
         save();
         menu::refresh();
     });
-    p.button("Delete Race", "Press twice. The race and its best times are gone.", [] {
+    p.button("Delete Race", "Press twice. The race, its best times and its ghosts are gone.", [] {
         if (locked() || !sure(2, "Press again to delete this race")) return;
         become(State::Idle);  // a result still on the screen belongs to the list
         g_run = logic::Run();
         say("Deleted " + g_races[size_t(g_shown)].name);
+        ghost::forget(g_races[size_t(g_shown)].id);
         g_races.erase(g_races.begin() + g_shown);
         g_shown = g_current = -1;
         save();
@@ -458,6 +488,7 @@ void fill(menu::Page& p) {
     p.button("Race Key", "With the menu closed: finishes a recording, or puts you back on the start line of the last race.", [] {
         menu::askKey("races", [](int code) { if (code) g_key = code; });
     }).value = [] { return menu::keyName(g_key); };
+    ghost::row(p);
     p.heading("Your races");
     if (g_races.empty()) p.text("None yet: record a route");
     for (size_t i = 0; i < g_races.size(); ++i) {
@@ -479,6 +510,7 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Street Races";
+    s_page.news = {"ghost"};
     s_page.fill = fill;
     return &s_page;
 }

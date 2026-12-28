@@ -85,6 +85,8 @@ std::string nameOf(uint64_t key);  // of a model; empty when the list doesn't ha
 // Spawns a model with the options of the spawner's page. `dress` gets the vehicle, and what it returns is added to the message. Only
 // in a later:: job.
 void bring(uint64_t model, const std::string& name, const std::function<std::string(const Vehicle&)>& dress);
+Vehicle create(uint64_t model, const Vector3& at, float heading);  // nothing but the vehicle; none if it can't be. Only in a later:: job
+void erase(const Vehicle& v);
 }  // namespace spawner
 
 namespace plate {
@@ -135,6 +137,19 @@ bool key(DWORD code);           // true: it was the race key
 int keyCode();
 void tick(double now);
 }  // namespace race
+
+namespace ghost {
+void start();
+void row(menu::Page& page);     // its switch
+std::string about(uint64_t id, int laps);  // the time of a race's ghost
+void ready(uint64_t id, int laps, const Vector3& at, float heading, const Vehicle& mine);  // you are being put on this start line
+void record(const Vehicle& mine, const Vector3& at, double time, bool last);  // you are here, so many seconds after GO
+void finished(uint64_t id, int laps, const std::string& carName);  // what was recorded becomes the ghost if it is faster
+void tick(double now, double time, const Vector3& me);  // every frame of a race. `time`: from GO, below 0 until then
+bool visible(Vector3* at);
+void drop();                    // the race is over
+void forget(uint64_t id);       // its ghosts, for every number of laps
+}  // namespace ghost
 
 namespace unlocks {
 void start();

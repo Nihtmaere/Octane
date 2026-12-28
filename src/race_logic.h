@@ -56,6 +56,7 @@ struct Record {
 
 struct Race {
     std::string name;
+    uint64_t id = 0;          // its own for good, whatever its name: the ghosts' files go by it
     std::vector<Gate> gates;  // the start line first. Point to point: the last one is the finish; a circuit: the start is
     bool loop = false;
     float heading = 0.f;      // which way the vehicle faces at the start (the game's own unit)
@@ -210,13 +211,13 @@ inline std::string cleanName(std::string s) {
 // ---- races.txt ----
 inline std::string write(const std::vector<Race>& races) {
     std::string out =
-        "# Octane races. race|name|circuit 0/1|heading|laps, then its lines:\n"
+        "# Octane races. race|name|circuit 0/1|heading|laps|id, then its lines:\n"
         "#   gate|x|y|z|direction x|direction y   (the start line first)\n"
         "#   best|laps|vehicle key|vehicle|seconds at each checkpoint, the last is the time\n"
         "# Written by the menu. To share a race, copy its race and gate lines.\n";
     char b[256];
     for (const Race& r : races) {
-        snprintf(b, sizeof(b), "|%d|%.5f|%d\n", r.loop ? 1 : 0, r.heading, r.laps);
+        snprintf(b, sizeof(b), "|%d|%.5f|%d|%016llX\n", r.loop ? 1 : 0, r.heading, r.laps, (unsigned long long)r.id);
         out += "race|" + cleanName(r.name) + b;
         for (const Gate& g : r.gates) {
             snprintf(b, sizeof(b), "gate|%.3f|%.3f|%.3f|%.5f|%.5f\n", g.p.x, g.p.y, g.p.z, g.dx, g.dy);
@@ -262,6 +263,7 @@ inline std::vector<Race> read(const std::vector<std::string>& lines, int* droppe
             r.heading = num(f[3]);
             if (!std::isfinite(r.heading)) r.heading = 0.f;
             r.laps = std::max(1, std::min(20, atoi(f[4].c_str())));
+            if (f.size() > 5) r.id = strtoull(f[5].c_str(), nullptr, 16);
             all.push_back(r);
         } else if (f[0] == "gate" && f.size() >= 6 && !all.empty()) {
             Gate g;
