@@ -73,6 +73,7 @@ void make() {
     const std::vector<uint32_t> parts = g_best.parts;
     const Vehicle v = spawner::create(g_best.car, game::vec(g_start.x, g_start.y, g_start.z + kAbove), g_heading);
     g_car = v;
+    g_at = {g_start.x, g_start.y, g_start.z};  // until GO, not where the last one was
     if (there()) {
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(v, TRUE, TRUE);  // the game doesn't tidy it up when it is far away
         untouchable();
@@ -106,6 +107,8 @@ void tryMaking(double now) {
     later::run(make);
 }
 
+}  // namespace
+
 bool head(uint64_t id, int laps, Ghost* g, double* time) {
     std::ifstream in(file(id, laps), std::ios::binary);
     std::string line;
@@ -114,7 +117,13 @@ bool head(uint64_t id, int laps, Ghost* g, double* time) {
     return logic::readHead(line, g, time);
 }
 
-}  // namespace
+bool load(uint64_t id, int laps, Ghost* g) {
+    std::ifstream in(file(id, laps), std::ios::binary);
+    if (!in) return false;
+    if (logic::read(std::string(std::istreambuf_iterator<char>(in), {}), g)) return true;
+    note("ghost: its file is damaged, so none this time");
+    return false;
+}
 
 void start() { config::bind("race.ghost", &g_on); }
 
@@ -144,12 +153,7 @@ void ready(uint64_t id, int laps, const Vector3& at, float heading, const Vehicl
     }
     drop();
     if (!g_on) return;
-    std::ifstream in(file(id, laps), std::ios::binary);
-    if (!in) return;
-    if (!logic::read(std::string(std::istreambuf_iterator<char>(in), {}), &g_best)) {
-        g_best = Ghost();
-        return note("ghost: its file is damaged, so none this time");
-    }
+    if (!load(id, laps, &g_best)) return void(g_best = Ghost());
     g_id = id;
     g_laps = laps;
     g_start = at;

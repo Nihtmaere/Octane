@@ -195,7 +195,22 @@ Vehicle create(uint64_t model, const Vector3& at, float heading) {
     return made ? v : Vehicle();
 }
 
-void erase(const Vehicle& v) { remove(v); }
+Ped person(uint64_t model, const Vector3& at, float heading) {
+    Ped p;
+    if (!modelValid(model) || !load(model)) return p;
+    const bool made = spawnPed(model, at, heading, &p) && exists(p);
+    releaseModel(model);
+    return made ? p : Ped();
+}
+
+std::string kindOf(uint64_t model, float* room) {
+    for (const Kind& kind : kKinds)
+        for (int i = 0; i < kind.count; ++i)
+            if (modelKey(kind.models[i].model) == model) return *room = kind.ahead, kind.title;
+    return "";
+}
+
+void erase(const Entity& e) { remove(e); }
 
 void start() {
     config::bind("spawner.get_in", &g_getIn);

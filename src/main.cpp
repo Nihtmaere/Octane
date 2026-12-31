@@ -66,6 +66,7 @@ void script() {
     speedo::start();
     race::start();
     ghost::start();
+    rivals::start();
     story::start();
     training::start();
     unlocks::start();

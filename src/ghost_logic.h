@@ -126,3 +126,8 @@ constexpr int kLook = 150;
 inline int look(float away) { return int(std::clamp((away - 3.f) / 7.f, 0.f, 1.f) * float(kLook)); }
 
 }  // namespace ghost::logic
+
+namespace ghost {
+bool head(uint64_t id, int laps, logic::Ghost* out, double* time);  // whose fastest run it was, and its time; false: none kept
+bool load(uint64_t id, int laps, logic::Ghost* out);                // all of it
+}  // namespace ghost

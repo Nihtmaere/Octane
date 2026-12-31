@@ -43,6 +43,10 @@ double g_awaySince = 0, g_go = 0, g_clockMoved = 0;
 double g_splitAt = 0, g_gap = 0;       // the last checkpoint, and how far behind the best run you were there
 bool g_hasGap = false;
 int g_marker = 0;                      // on the map
+struct { Vector3 at, turn; float speed = 0; } g_checkpoint;  // you, as you passed the last one
+bool g_missed = false;                 // you went by the next one
+double g_returning = 0;                // until when you are held at the last one for the ground to load; 0: not going back
+int g_returnFrames = 0, g_push = 0;    // g_push: frames left in which your speed is given back
 
 bool valid(int i) { return i >= 0 && i < int(g_races.size()); }
 bool running() { return g_state == State::Placing || g_state == State::Countdown || g_state == State::Racing; }
@@ -106,7 +110,9 @@ void become(State s) {
     g_state = s;
     g_since = seconds();
     g_awaySince = 0;
-    g_moving = false;
+    g_moving = g_missed = false;
+    g_returning = 0;
+    g_push = 0;
     menu::refresh();
 }
 
@@ -114,6 +120,7 @@ void stop(const char* why) {  // without a time
     if (!running()) return;
     dropMarker();
     ghost::drop();
+    rivals::drop();
     g_run = logic::Run();
     become(State::Idle);
     say(std::string("Race stopped") + (why ? std::string(": ") + why : ""));
@@ -179,8 +186,22 @@ void race(int index, bool again) {
     g_before = best ? *best : Record();
     g_splitAt = 0;
     g_newBest = false;
+    rivals::ready(r, g_run.laps, v);
     ghost::ready(r.id, g_run.laps, r.gates[0].p, r.heading, v);
     become(State::Placing);
+    menu::close();
+}
+
+// The clock goes on: missing one costs what it costs.
+void backToCheckpoint() {
+    if (g_state != State::Racing) return say(running() ? "The race hasn't begun yet" : "You're not in a race");
+    if (g_returning > 0) return;
+    const Vehicle v = game::driving();
+    if (!v.valid() || v != g_car) return say("Get back in first");
+    if (g_run.next() == 0) return race(g_current, true);  // none yet: the start line it is
+    g_returning = seconds() + 4;
+    g_returnFrames = 0;
+    note(format("race: back to checkpoint %d%s", g_run.next(), g_missed ? ", the next one was missed" : ""));
     menu::close();
 }
 
@@ -196,6 +217,7 @@ void finishRace() {
     g_newBest = g_before.time <= 0 || mine.time < g_before.time;
     if (r.put(mine)) save();
     dropMarker();
+    rivals::finished();
     ghost::finished(r.id, mine.laps, mine.carName);
     ghost::drop();
     note(format("race: %s finished in %.3f s, %d laps, %s%s", r.name.c_str(), mine.time, mine.laps, mine.carName.c_str(), g_newBest ? ", the best so far" : ""));
@@ -228,7 +250,31 @@ void passed(double now) {
     g_gap = g_hasGap ? g_run.splits[i] - g_before.splits[i] : 0;
     g_splitAt = now;
     if (g_run.done()) return finishRace();
+    const logic::Gate& g = g_run.race->target(int(i));
+    const Vector3 turn = ENTITY::GET_ENTITY_ROTATION(g_car, 2);
+    const bool along = std::cos(turn.z) * g.dy - std::sin(turn.z) * g.dx > 0.7f;  // not in a spin
+    g_checkpoint.at = game::position(g_car);
+    g_checkpoint.turn = along ? game::vec(turn.x, 0, turn.z) : game::vec(0, 0, std::atan2(-g.dx, g.dy));
+    g_checkpoint.speed = ENTITY::GET_ENTITY_SPEED(g_car);
+    g_missed = false;
     mark(g_run.race->target(g_run.next()).p);
+}
+
+// On the line until GO. In the air speed 0 would stop the fall as well.
+void hold(const Vehicle& v) {
+    if (!ENTITY::IS_ENTITY_IN_AIR(v) && ENTITY::GET_ENTITY_SPEED(v) > 0.2f) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+}
+
+// Put there every frame until the road is loaded, then let go as fast as you were.
+void tickReturn(const Vehicle& v, double now) {
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(v, g_checkpoint.at, FALSE, FALSE, FALSE, -1.f);
+    ENTITY::SET_ENTITY_ROTATION(v, g_checkpoint.turn, 2, TRUE);
+    VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+    STREAMING::REQUEST_COLLISION_AT_COORD(g_checkpoint.at);
+    if (now < g_returning && (++g_returnFrames < 3 || !ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(v))) return;
+    g_returning = 0;
+    g_missed = false;
+    g_push = 3;
 }
 
 void tickRun(double now) {
@@ -239,6 +285,7 @@ void tickRun(double now) {
         if (teleport::busy()) return;
         if (!mine) return stop("you left the vehicle");
         if (logic::dist2d(game::position(v), g_run.race->gates[0].p) > 15) return stop("the start didn't load");
+        if (rivals::coming(now)) return hold(v);
         become(State::Countdown);
         g_go = gameClock() + kCountdown;
         g_clockMoved = now;
@@ -251,14 +298,29 @@ void tickRun(double now) {
     }
     g_awaySince = 0;
     const double clock = gameClock();
+    if (g_returning > 0 && !teleport::busy()) {
+        if (g_atClock > 0 && clock < g_atClock - 1) return stop("the game was loaded again");
+        if (clock <= g_atClock) return;  // paused
+        tickReturn(v, now);
+        rivals::tick(now, clock, clock - g_run.go, g_run.next(), v);
+        ghost::tick(now, clock - g_run.go, g_checkpoint.at);
+        g_clockMoved = now;
+        g_atClock = clock;
+        g_moving = false;                // where you were before doesn't count as driven
+        return;
+    }
+    if (g_push > 0) {
+        --g_push;
+        VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, g_checkpoint.speed, FALSE);
+    }
     const Vector3 at = game::position(v);
     if (teleport::busy() || jumped(at, now)) return stop("you were moved somewhere else");
     if (g_moving && clock < g_atClock - 1) return stop("the game was loaded again");
     if (g_moving && clock <= g_atClock) return;  // paused
     g_clockMoved = now;
     if (g_state == State::Countdown) {
-        if (clock < g_go) {  // in the air speed 0 would stop the fall as well
-            if (!ENTITY::IS_ENTITY_IN_AIR(v) && ENTITY::GET_ENTITY_SPEED(v) > 0.2f) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+        if (clock < g_go) {
+            hold(v);
         } else {
             g_run.go = g_go;
             become(State::Racing);
@@ -269,8 +331,13 @@ void tickRun(double now) {
         else ghost::record(v, at, clock - g_run.go, false);
         if (any) passed(now);
         if (g_state != State::Racing) return;
+        const logic::Gate& gate = g_run.race->target(g_run.next());
+        if (logic::wentBy(gate, g_at, at)) g_missed = true;
+        else if (logic::past(gate, at) < 0) g_missed = false;  // on your way to it again
     }
-    ghost::tick(now, g_state == State::Racing ? clock - g_run.go : -1, at);
+    const double time = g_state == State::Racing ? clock - g_run.go : -1;
+    rivals::tick(now, clock, time, g_run.next(), v);
+    ghost::tick(now, time, at);
     g_at = at;
     g_atClock = clock;
     g_atTime = now;
@@ -334,6 +401,23 @@ void drawCompass(const Vector3& to, float y, float w) {
     drawRect(0.5f + at * w / 2 - across(8), y - down(3), across(16), down(10), tone(kCyan, 1));
 }
 
+// Names over the others. The nearest one's is where it belongs; one that would cover it goes above.
+struct Tag { std::string text; uint32_t color; float away, x, y; };
+void drawTags(std::vector<Tag>& tags) {
+    constexpr float kSize = 0.0165f, kLine = 0.021f;
+    std::sort(tags.begin(), tags.end(), [](const Tag& a, const Tag& b) { return a.away < b.away; });
+    for (size_t i = 0; i < tags.size(); ++i) {
+        Tag& t = tags[i];
+        for (bool again = true; again;) {
+            again = false;
+            for (size_t k = 0; k < i; ++k)
+                if (std::fabs(t.y - tags[k].y) < kLine - 0.0001f && std::fabs(t.x - tags[k].x) < (hud::width(t.text, kSize) + hud::width(tags[k].text, kSize)) / 2 + 0.004f)
+                    t.y = tags[k].y - kLine, again = true;
+        }
+        shadowed(t.text, t.x, t.y, kSize, t.color, 0.85);
+    }
+}
+
 void drawRun(double now, float w, float y) {
     const Race& r = *g_run.race;
     const int next = g_run.next(), total = r.total(g_run.laps);
@@ -341,15 +425,19 @@ void drawRun(double now, float w, float y) {
     if (next + 1 < total) drawGate(r.target(next + 1), kPurple, 0.4, me, false);
     drawGate(r.target(next), next + 1 == total ? kGreen : kCyan, 0.95, me, true);
 
+    std::vector<Tag> tags;
+    const auto tag = [&](const std::string& name, Vector3 at, uint32_t color) {
+        Tag t{name + "   " + lengthText(logic::dist(at, me)), color, logic::dist(at, me), 0, 0};
+        at.z += 2.2f;
+        if (t.away > 10 && onScreen(at, &t.x, &t.y)) tags.push_back(t);
+    };
     Vector3 ghostAt;
-    if (ghost::visible(&ghostAt)) {
-        const float away = logic::dist(ghostAt, me);
-        float x, top;
-        ghostAt.z += 2.2f;
-        if (away > 12 && onScreen(ghostAt, &x, &top)) shadowed("GHOST   " + lengthText(away), x, top, 0.0165f, kCyan, 0.8);
-    }
+    if (ghost::visible(&ghostAt)) tag("GHOST", ghostAt, kCyan);
+    rivals::each([&](const std::string& name, const Vector3& at) { tag(name, at, kWhite); });
+    drawTags(tags);
 
     panel(w, y, 0.098f);
+    if (rivals::racing()) hud::write(rivals::placeText() + format(" / %d", rivals::field()), 0.5f - w / 2 + 0.012f / hud::shape(), y + 0.020f, 0.020f, tone(kCyan, 1), 0);
     hud::write(logic::timeText(g_state == State::Racing ? gameClock() - g_run.go : 0.0), 0.5f, y + 0.032f, 0.046f, tone(kWhite, 1));
     std::string line = format("CHECKPOINT %d / %d", next % r.perLap() + 1, r.perLap());
     if (g_run.laps > 1) line = format("LAP %d / %d     ", next / r.perLap() + 1, g_run.laps) + line;
@@ -359,6 +447,11 @@ void drawRun(double now, float w, float y) {
     if (g_splitAt > 0 && now - g_splitAt < kShowSplit)
         shadowed(logic::timeText(g_run.splits.back()) + (g_hasGap ? "   " + logic::gapText(g_gap) : std::string()), 0.5f, y + 0.122f, 0.026f,
                  !g_hasGap ? kWhite : g_gap < 0 ? kGreen : kRed, (kShowSplit - (now - g_splitAt)) * 2);
+    if (g_missed && g_state == State::Racing) {
+        const std::string how = shortcuts::shownFor(backToLast);
+        shadowed("CHECKPOINT MISSED", 0.5f, y + 0.156f, 0.026f, kRed, 1);
+        shadowed(how.empty() ? "Last Checkpoint takes you back: put it on a button in Settings > Shortcuts" : how + " takes you back to the last one", 0.5f, y + 0.182f, 0.0165f, kWhite, 1);
+    }
     if (g_state == State::Countdown) {
         const double left = g_go - gameClock();
         const int n = std::clamp(int(std::ceil(left)), 1, int(kCountdown));
@@ -372,7 +465,7 @@ void drawRun(double now, float w, float y) {
 void drawResult(float w, float y) {
     const double time = g_run.splits.back();
     panel(w, y, g_before.time > 0 ? 0.118f : 0.092f);
-    hud::write(g_newBest ? "NEW BEST TIME" : "FINISHED", 0.5f, y + 0.022f, 0.02f, tone(g_newBest ? kGreen : kDim, 1));
+    hud::write((rivals::racing() ? rivals::placeText() + format(" OF %d     ", rivals::field()) : std::string()) + (g_newBest ? "NEW BEST TIME" : "FINISHED"), 0.5f, y + 0.022f, 0.02f, tone(g_newBest ? kGreen : kDim, 1));
     hud::write(logic::timeText(time), 0.5f, y + 0.060f, 0.048f, tone(kWhite, 1));
     if (g_before.time > 0)
         hud::write(logic::gapText(time - g_before.time) + "   Best " + logic::timeText(g_before.time), 0.5f, y + 0.100f, 0.018f, tone(time < g_before.time ? kGreen : kRed, 1));
@@ -385,6 +478,10 @@ void draw(double now) {
         panel(w, y, 0.050f);
         if (std::fmod(now, 1.0) < 0.6) drawRect(0.5f - w / 2 + 0.016f / shape, y + 0.020f, 0.012f / shape, 0.012f, tone(kRed, 1));
         return hud::write("RECORDING   " + lengthText(g_recorder.length()), 0.5f, y + 0.026f, 0.022f, tone(kWhite, 1));
+    }
+    if (g_state == State::Placing && !teleport::busy()) {
+        panel(w, y, 0.050f);
+        return hud::write("YOUR RIVALS ARE COMING", 0.5f, y + 0.026f, 0.022f, tone(kWhite, 1));
     }
     if ((g_state == State::Countdown || g_state == State::Racing) && now - g_clockMoved < 0.3) drawRun(now, w, y);  // not over the pause menu
 }
@@ -436,6 +533,7 @@ void fillRace(menu::Page& p) {
     }
     p.text(r.loop ? "Circuit" : "Point to point", [text = format("%s, %d checkpoints", lengthText(r.length()).c_str(), r.perLap())] { return text; });
     p.text("Ghost", [text = ghost::about(r.id, r.lapCount())] { return text; });
+    p.text("Rivals", [text = rivals::about(r.id, r.lapCount())] { return text; });
     p.heading("Best times");
     std::vector<Record> best;
     for (const Record& x : r.records) if (x.laps == r.lapCount()) best.push_back(x);
@@ -477,7 +575,8 @@ void fill(menu::Page& p) {
             .value = [] { return lengthText(g_recorder.length()); };
         p.button("Discard Recording", "Stops without saving the route.", [] { discard(nullptr); });
     } else if (running()) {
-        p.button("Restart Race", "Back to the start line.", [] { race(g_current, true); });
+        p.button("Last Checkpoint", "Back to the last one you passed, as fast as you were there. The clock goes on. For a button of its own: Settings > Shortcuts.", backToCheckpoint);
+        p.button("Restart Race", "Back to the start line. For a button of its own: Settings > Shortcuts.", [] { race(g_current, true); });
         p.button("Stop Race", "Ends it without a time. Leaving the vehicle, teleporting and Noclip end it too.", [] { stop(nullptr); });
     } else {
         p.button("Record a Route", "Pick this at the start, in the driver's seat, then drive the route. Checkpoints go in by themselves.", record);
@@ -489,6 +588,7 @@ void fill(menu::Page& p) {
         menu::askKey("races", [](int code) { if (code) g_key = code; });
     }).value = [] { return menu::keyName(g_key); };
     ghost::row(p);
+    rivals::row(p);
     p.heading("Your races");
     if (g_races.empty()) p.text("None yet: record a route");
     for (size_t i = 0; i < g_races.size(); ++i) {
@@ -510,12 +610,19 @@ void start() {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Street Races";
-    s_page.news = {"ghost"};
+    s_page.news = {"ghost", "rivals"};
     s_page.fill = fill;
     return &s_page;
 }
 
 int keyCode() { return g_key; }
+
+void restart() {
+    if (valid(g_current)) race(g_current, true);
+    else say("Pick a race in the menu first");
+}
+void backToLast() { backToCheckpoint(); }
+
 bool busy() { return running() || g_state == State::Recording; }
 
 bool key(DWORD code) {
@@ -528,12 +635,16 @@ void tick(double now) {
     if (g_keyPressed) {
         g_keyPressed = false;
         if (g_state == State::Recording) finishRecording();
-        else if (valid(g_current)) race(g_current, true);
-        else say("Pick a race in the menu first");
+        else restart();
     }
     if (g_state == State::Recording) tickRecording(now);
     else if (running()) tickRun(now);
     else if (g_state == State::Finished && now - g_since > kShowResult) g_state = State::Idle;
+    if (g_state == State::Finished) {  // the others drive on to the finish
+        const double clock = gameClock();
+        rivals::tick(now, clock, clock - g_run.go, g_run.next(), g_car);
+    }
+    if (g_state == State::Idle || g_state == State::Recording) rivals::drop();
     if (g_state != State::Idle) draw(now);
 }
 

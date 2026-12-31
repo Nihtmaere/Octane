@@ -4,7 +4,12 @@
 #include "pad.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+
+#ifdef OCTANE_TEST
+float* testCharge(const Vehicle& v);  // an electric car's boost: what is left, its size, and whether it is in use
+#endif
 
 namespace vehicle {
 namespace {
@@ -147,6 +152,48 @@ bool hasBottle(const Vehicle& v) { return vh::invoke<BOOL>(0xCAC43A3DF62352DDull
 bool boosting(const Vehicle& v) { return vh::invoke<BOOL>(0x6A3A984C13B3B0E7ull, v) != FALSE; }
 void fillBottle(const Vehicle& v) { vh::invoke<void>(0xF8608BD96BB7A1E7ull, v, 1.f); }  // a share of the size
 
+// An electric car's boost isn't nitrous: it has a charge of its own, which braking fills again. The game has no native for it, but keeps
+// it beside the nitrous, in the vehicle's powertrain: what is left at +0xB0, its size at +0xB4 and whether it is in use at +0xB8.
+#ifdef OCTANE_TEST
+bool fillCharge(const Vehicle& v, bool* used) {
+    float* charge = testCharge(v);
+    if (!(charge[1] > 0)) return false;
+    *used = charge[2] != 0;
+    charge[0] = charge[1];
+    return true;
+}
+#else
+constexpr uint32_t kObject = 0xD35050, kPowertrain = 0x50572A0;
+
+bool fillCharge(const Vehicle& v, bool* used) {
+    static uint8_t* const base = static_cast<uint8_t*>(getGameBase());
+    static const bool s_known = [] {
+        static const uint8_t object[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x76, 0x22, 0x70, 0xFF, 0x48, 0x85, 0xC0, 0x74};
+        static const uint8_t powertrain[] = {0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x04, 0x00, 0x75, 0x3A,
+                                             0x81, 0xE1, 0xFF, 0xFF, 0x01, 0x00, 0x0F, 0xAF, 0x0D, 0x29, 0x6D, 0xB6, 0x05};
+        const bool ok = base && getGameVersion() == 1794606036 && !std::memcmp(base + kObject, object, sizeof object) &&
+                        !std::memcmp(base + kPowertrain, powertrain, sizeof powertrain);
+        note(ok ? "boost: this build's electric boost is known" : "boost: this game build's electric boost is unknown");
+        return ok;
+    }();
+    if (!s_known || !ENTITY::DOES_ENTITY_EXIST(v)) return false;
+    alignas(16) Vehicle ref = v;
+    const uint8_t* object = reinterpret_cast<const uint8_t* (*)(const Vehicle*)>(base + kObject)(&ref);
+    if (!object) return false;
+    uint32_t handle = 0;
+    std::memcpy(&handle, object + 0x9C, sizeof handle);
+    uint8_t* powertrain = reinterpret_cast<uint8_t* (*)(uint32_t)>(base + kPowertrain)(handle);
+    if (!powertrain) return false;
+    float left = 0, size = 0;
+    std::memcpy(&left, powertrain + 0xB0, sizeof left);
+    std::memcpy(&size, powertrain + 0xB4, sizeof size);
+    if (!std::isfinite(left) || !std::isfinite(size) || size <= 0) return false;
+    *used = powertrain[0xB8] != 0;
+    if (left < size) std::memcpy(powertrain + 0xB0, &size, sizeof size);
+    return true;
+}
+#endif
+
 // Every frame, so that a small bottle doesn't run dry in between.
 void boost() {
     static Vehicle s_in;     // the vehicle the log has told about
@@ -155,16 +202,16 @@ void boost() {
     if (!g_boost.on) return;
     const Vehicle v = game::myVehicle();
     if (!v.valid()) return;
-    const bool has = hasBottle(v);
-    if (asked && !has) say("This vehicle has no nitrous: the Mod Shop has it, under Performance");
+    bool used = false;
+    const bool has = hasBottle(v), electric = fillCharge(v, &used);
+    if (asked && !has && !electric) say("This vehicle has no boost: the Mod Shop has nitrous, under Performance");
     if (asked || v != s_in) {
         s_in = v;
         s_used = false;
-        note(has ? "boost: kept full" : "boost: this vehicle has no nitrous");
+        note(electric ? "boost: electric, kept full" : has ? "boost: kept full" : "boost: this vehicle has none");
     }
-    if (!has) return;
-    fillBottle(v);
-    if (!s_used && boosting(v)) {
+    if (has) fillBottle(v);
+    if (!s_used && (used || (has && boosting(v)))) {
         s_used = true;
         note("boost: in use, and kept full");
     }
@@ -270,7 +317,7 @@ menu::Page* page() {
         p.toggle("No Key Needed", &g_noKey.on, "Any vehicle opens and starts for you: no locked doors, no hot-wiring, no cloned key. Switched off, those you opened stay open.").fresh = "nokey";
         p.choice("Brake Power", &g_brakes, {std::begin(kBrakes), std::end(kBrakes)}, "Stronger brakes while you brake rolling forwards. Instant stops you dead.").fresh = "brakes";
         p.toggle("Infinite Fuel", &g_fuel.on, "The tank of any vehicle you drive is full and stays full.").fresh = "fuel";
-        p.toggle("Infinite Boost", &g_boost.on, "Nitrous never runs out, in any vehicle that has it. The Mod Shop fits it, under Performance.").fresh = "boost";
+        p.toggle("Infinite Boost", &g_boost.on, "Nitrous and the boost of electric cars never run out. The Mod Shop fits nitrous, under Performance.").fresh = "boost";
         p.toggle("Never Fall Off Bikes", &g_stayOn.on, "Crashes and bumps don't throw you off.").fresh = "bike";
         p.open("License Plate", plate::page(), "Your own text on the plates.").fresh = "plate";
         p.open("Speedometer", speedo::page(), "A dial with your speed.");

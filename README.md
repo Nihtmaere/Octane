@@ -29,9 +29,11 @@ scratch. It has only been tried on jaxe so far.
   Clothes On puts yours back
 - **License Plate** (under Vehicle): your own text, up to 8 letters and digits, on the vehicle you're in or on every one you drive
 - **My Garage:** save the vehicle you're in with every part on it and your own plate, name it, and spawn it again any time (`Octane\garage.txt`)
-- **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite nitrous, never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
+- **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite boost (nitrous, and that of electric cars), never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   and your **ghost**: your fastest run drives along as a see-through vehicle you can't bump into
+  and **rivals**: up to five other drivers who learn the road from that run, in three skills.
+  Missed a checkpoint? Go back to the last one, or restart, from the menu or on a button
   (`Octane\races.txt` and `Octane\ghosts`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
 - **World:** the clock (an hour at a time, or morning, noon, sunset, midnight), freeze time, game speed, 23 weathers that stay put, keep the weather, wind, and how much traffic and how many people
@@ -39,7 +41,7 @@ scratch. It has only been tried on jaxe so far.
 - **Performance Test** (under Vehicle): 0-60 mph, 0-100 km/h, 0-100 mph and the quarter mile with its speed, from a standstill on the game's clock; your last run and your best in that vehicle
 - **Jason & Lucia** (under Player): lock Jason's and Lucia's criminal profile and their relationship
 - **Training** (under Player): Jason's and Lucia's strength, cardio and focus levels, Max Out, Back To Before, and a lock that keeps them as they are
-- **Shortcuts** (in Settings): teleport to the waypoint and back, repair, flip upright, heal, clear wanted, refill ammo and god mode on a key, or on R1 / RB + a button you pick, with the menu closed
+- **Shortcuts** (in Settings): teleport to the waypoint and back, repair, flip upright, heal, clear wanted, refill ammo, god mode, restart race and last checkpoint on a key, or on R1 / RB + a button you pick, with the menu closed
 - **Settings:** the menu key and place, and Reset to Default (your garage, outfits, saved places, races, favorites and training stay)
 - **Unlocks** (under Player): vehicle parts, weapons and clothes the shops keep for a challenge, a race or the story. No challenge is
   completed by it, and the items of paid editions are left alone.

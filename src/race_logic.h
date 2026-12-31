@@ -45,6 +45,11 @@ inline bool crosses(const Gate& g, Vector3 a, Vector3 b, float* at) {
     return true;
 }
 
+// How far beyond the line p is, seen the way it is crossed.
+inline float past(const Gate& g, const Vector3& p) { return (p.x - g.p.x) * g.dx + (p.y - g.p.y) * g.dy; }
+// Did the move a -> b go by it, close enough to have been meant for it?
+inline bool wentBy(const Gate& g, const Vector3& a, const Vector3& b) { return past(g, a) < 0 && past(g, b) >= 0 && dist2d(b, g.p) < 60 && !crosses(g, a, b, nullptr); }
+
 // A best time: one per number of laps and vehicle. splits: seconds from GO at every checkpoint, the last one is the time.
 struct Record {
     int laps = 1;

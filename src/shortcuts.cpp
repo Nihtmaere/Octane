@@ -34,6 +34,8 @@ Shortcut g_list[] = {
     {"Clear Wanted Level", "Ends the chase, and the police forget you.", "shortcuts.wanted.key", "shortcuts.wanted.combo", player::clearWantedLevel},
     {"Refill Ammo", "Fills the gun in your hands and your spare bullets for it.", "shortcuts.ammo.key", "shortcuts.ammo.combo", weapons::refillAmmo},
     {"God Mode", "Switches God Mode on and off.", "shortcuts.god.key", "shortcuts.god.combo", god},
+    {"Restart Race", "Street Races: back to the start line of the race you're in, or of the last one.", "shortcuts.restart.key", "shortcuts.restart.combo", race::restart},
+    {"Last Checkpoint", "Street Races: back to the last checkpoint you passed, as fast as you were there. The clock goes on.", "shortcuts.checkpoint.key", "shortcuts.checkpoint.combo", race::backToLast},
     {"Rewind", "Hold it to go back the way you came, up to 30 seconds. Not in missions or races.", "shortcuts.rewind.key", "shortcuts.rewind.combo", nullptr},
 };
 constexpr int kCount = int(sizeof g_list / sizeof g_list[0]);
@@ -133,6 +135,11 @@ void released(DWORD code) {
 void rewindRow(menu::Page& p) {
     row(p, g_rewind);
     p.rows.back().fresh = "rewind";
+}
+std::string shownFor(void (*run)()) {
+    for (const Shortcut& s : g_list)
+        if (s.run == run && (s.key || s.combo)) return shown(s);
+    return {};
 }
 bool rewindSet() { return g_rewind.key || g_rewind.combo; }
 bool rewindHeld() { return g_holding != 0; }

@@ -37,12 +37,14 @@ Octane is by isolyrc. It is built on tools made for building on, and on facts ot
   health or stamina a strength or cardio level brings. Both as written up in Kerosene's research/training/NOTES.md. None of their
   code is used.
 - **oakboat/gta6master** (MIT) and **VISE**: how a vehicle is unlocked and its immobilizer cleared (lock state 1 and two flags), for No Key Needed.
-- **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, and the natives that fill its nitrous and tell whether it has any.
+- **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, the natives that fill its nitrous and tell whether it has any, and where the game keeps a vehicle's powertrain.
 - **VISE** by letilav0 (MIT): the game's routines that read, write and show the text of a license plate, and where a vehicle keeps its copy.
 - **VISE** by letilav0 (MIT): where the game keeps whether a mission is running, and that turning a vehicle stops it, for Rewind.
 - **Kerosene** (MIT), its catalog of weapon parts, found with **ReSerendipity** (issue 223) and **Maxello1** (issue 122): which parts each gun
   takes and which of them need another, in `src/attach_data.h`. **VISE** by letilav0 (MIT): the natives that put parts on the weapon in
   hand, take them off and tell whether the gun is silenced.
+- **VISE** by letilav0 (MIT): how the game's driving task is called and that a driver at the wheel always needs one, for the rivals of
+  Street Races. **Kerosene** (MIT), its list of people: the names of the models that drive them.
 - **Gamen0ut** and **woxa99**, in their pull requests to Kerosene: that Focus is the special ability in place 0, and which native charges it.
 - **GTA VI Landmarks Data** by gtadb.org and its contributors (CC BY 4.0, https://map.gtadb.org): the names and positions in
   `data/Octane/places.txt`, for Teleport > Places. Changed: only places with a position, without closed and unbuilt ones, the area split in two.

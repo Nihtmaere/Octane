@@ -86,7 +86,9 @@ std::string nameOf(uint64_t key);  // of a model; empty when the list doesn't ha
 // in a later:: job.
 void bring(uint64_t model, const std::string& name, const std::function<std::string(const Vehicle&)>& dress);
 Vehicle create(uint64_t model, const Vector3& at, float heading);  // nothing but the vehicle; none if it can't be. Only in a later:: job
-void erase(const Vehicle& v);
+Ped person(uint64_t model, const Vector3& at, float heading);      // the same for someone on foot
+std::string kindOf(uint64_t model, float* room);  // the list it is in, and the metres one needs; empty: none
+void erase(const Entity& e);
 }  // namespace spawner
 
 namespace plate {
@@ -135,6 +137,8 @@ menu::Page* page();
 bool busy();                    // racing, or recording a route
 bool key(DWORD code);           // true: it was the race key
 int keyCode();
+void restart();                 // the race that runs, or the last one
+void backToLast();              // checkpoint
 void tick(double now);
 }  // namespace race
 
@@ -150,6 +154,23 @@ bool visible(Vector3* at);
 void drop();                    // the race is over
 void forget(uint64_t id);       // its ghosts, for every number of laps
 }  // namespace ghost
+
+namespace race::logic { struct Race; }
+namespace rivals {
+void start();
+void row(menu::Page& page);     // the page with their settings
+std::string about(uint64_t id, int laps);  // what a race's page says about them
+void ready(const race::logic::Race& race, int laps, const Vehicle& mine);  // you are being put on its start line
+bool coming(double now);        // the start waits while they are being made. Every frame before the countdown
+void tick(double now, double clock, double time, int passed, const Vehicle& mine);  // every frame. `clock`: the game's, `time`: from GO
+void finished();                // you are at the finish: your place is settled
+bool racing();                  // there are some
+int field();                    // how many race, you too
+int place();
+std::string placeText();        // "2ND"
+void each(const std::function<void(const std::string& name, const Vector3& at)>& show);
+void drop();
+}  // namespace rivals
 
 namespace unlocks {
 void start();
@@ -170,6 +191,7 @@ std::string refused(int code, bool pad);  // why it can't be a shortcut; empty: 
 bool key(DWORD code);           // true: a shortcut's key or combo, run at the next tick
 void released(DWORD code);
 void rewindRow(menu::Page& page);  // Rewind's button, which works while it is held
+std::string shownFor(void (*run)());  // the key or combo of the shortcut that runs it; empty: none
 bool rewindSet();
 bool rewindHeld();
 void tick();

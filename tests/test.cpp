@@ -9,6 +9,7 @@
 #include "../src/pad.h"
 #include "../src/ghost_logic.h"
 #include "../src/race_logic.h"
+#include "../src/rivals_logic.h"
 #include "../src/rewind_logic.h"
 
 #include <algorithm>
@@ -207,6 +208,21 @@ Vector3 g_marked;
 Vector3 g_pos;
 struct { Vector3 at, turned; bool frozen = false, solid = true, visible = true; int look = 255, moves = 0; } g_ghost;  // the vehicle that isn't yours
 bool isGhost(const Entity& e) { return e.valid() && e.a >= 0x100 && e != g_ride; }
+// The vehicles of the rivals, by the first half of their reference: they do as their drivers are told, as the game's do. They need
+// time to get faster, and slow down to stop at the point they are sent to.
+struct Rolling { Vector3 at, to; float speed = 0, told = 0; bool frozen = false, solid = true; int orders = 0; };
+std::map<uint64_t, Rolling> g_rolling;
+int g_drivers = 0;
+bool g_noDrivers = false, g_jammed = false;  // the game makes none; they stand still whatever they are told
+void roll() {
+    for (auto& [id, r] : g_rolling) {
+        const float dx = r.to.x - r.at.x, dy = r.to.y - r.at.y, d = std::sqrt(dx * dx + dy * dy);
+        if (r.frozen || g_jammed) continue;
+        r.speed = std::max(0.f, r.speed + std::clamp(std::min(r.told, std::sqrt(20 * d)) - r.speed, -10.f / 60, 4.f / 60));
+        if (d < 0.5f) continue;
+        r.at.x += dx / d * r.speed / 60, r.at.y += dy / d * r.speed / 60, r.at.z = r.to.z;
+    }
+}
 std::map<uint32_t, float> g_score;
 int g_stars = 0, g_mostScore = 17010, g_raises = 0;  // the wanted level, the highest score, how often a level was set
 bool g_noLowering = false, g_starsStuck = false;
@@ -256,6 +272,7 @@ Entity g_fuelOf;
 int g_myHealth = 200, g_myMost = 200;
 bool g_down = false;
 float g_bottle = 0, g_nitrous = 0;  // its size, and what is left
+float g_charge[3] = {0, 0, 0};       // an electric car's boost: what is left, its size, in use
 bool g_boosting = false;
 uint32_t g_inHands = 0;          // the gun in your hands, for the ammo
 constexpr uint32_t kMolotov = 0x0B0B0B0B, kRocket = 0x0C0C0C0C;  // a thrown weapon, a one-shot launcher
@@ -353,7 +370,7 @@ void stubs() {
     n[0x95BE623A0D24F67Eull] = [](const Cells&, uint64_t* r) { give(r, game::vec(0.1f, g_forward, 0)); };
     n[0x3CD34B701F635079ull] = [](const Cells& a, uint64_t* r) { give(r, isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned); };
     n[0x0121BBE16337CEB2ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned) = arg<Vector3>(a, 2); };
-    n[0xF6BAC47309907DF6ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.solid = a[2] != 0; };
+    n[0xF6BAC47309907DF6ull] = [](const Cells& a, uint64_t*) { if (g_rolling.count(a[0])) return void(g_rolling[a[0]].solid = a[2] != 0); if (isGhost(arg<Entity>(a, 0))) g_ghost.solid = a[2] != 0; };
     n[0xE2618458F20896D4ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.look = int(a[2]); };
     n[0x91692E90E3664484ull] = [](const Cells& a, uint64_t*) { ++g_flings; g_flung = arg<Vector3>(a, 2); };
     n[0xEB31C3C7A18DFDD6ull] = [](const Cells&, uint64_t* r) { give(r, 1.f / 60); };
@@ -369,7 +386,7 @@ void stubs() {
     n[0x09692FFDAAB262ACull] = [](const Cells& a, uint64_t* r) { r[0] = 5; ++g_marks; g_marked = arg<Vector3>(a, 1); };
     n[0x1DC2B631B0098B0Aull] = [](const Cells& a, uint64_t* r) { r[0] = 1; g_marked = arg<Vector3>(a, 1); };
     n[0xB8555AB50D3C3625ull] = [](const Cells& a, uint64_t*) { g_marks -= *reinterpret_cast<int*>(a[0]) == 5; };
-    n[0x60ED09180606D50Bull] = [](const Cells& a, uint64_t*) { g_held0 = arg<float>(a, 2); };
+    n[0x60ED09180606D50Bull] = [](const Cells& a, uint64_t*) { if (g_rolling.count(a[0])) { if (!g_jammed) g_rolling[a[0]].speed = arg<float>(a, 2); return; } g_held0 = arg<float>(a, 2); };
     n[0x3374F13934AF2850ull] = [](const Cells& a, uint64_t* r) {  // a camera 4 m up that looks north
         const Vector3 at = arg<Vector3>(a, 0);
         const float away = at.y - g_pos.y + 6, x = 0.5f + (at.x - g_pos.x) / away * 0.6f, y = 0.5f - (at.z - g_pos.z - 4) / away;
@@ -408,7 +425,7 @@ void stubs() {
     n[0xAB6883F352096D4Dull] = [](const Cells& a, uint64_t*) { g_hand = uint32_t(a[2]); };
     n[0xF848F103C6D37271ull] = [](const Cells& a, uint64_t* r) { r[0] = a[0] != spawner::modelKey("thrax"); };
     n[0x622A2E49ED7C4747ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
-    n[0x61E3F9C208A4F29Dull] = [](const Cells& a, uint64_t*) { g_ride = arg<Entity>(a, 2); g_inCar = true; };
+    n[0x61E3F9C208A4F29Dull] = [](const Cells& a, uint64_t*) { if (arg<Entity>(a, 0).b == 0x55) return void(g_rolling[a[2]]); g_ride = arg<Entity>(a, 2); g_inCar = true; };
     n[0x42E65B68B32C7387ull] = [](const Cells& a, uint64_t*) { g_removed += reinterpret_cast<Entity*>(a[0])->valid(); };
     n[0xBC4DDF7E6F240053ull] = [](const Cells&, uint64_t* r) { give(r, g_health[0]); };
     n[0x81CC3E91BDEEC47Aull] = [](const Cells&, uint64_t* r) { give(r, g_health[1]); };
@@ -441,15 +458,21 @@ void stubs() {
     n[0xE3C5BF3D6B74C6CBull] = [](const Cells& a, uint64_t*) { g_camTo = arg<Vector3>(a, 1); };
     n[0xF467A691A6ACDFDFull] = [](const Cells&, uint64_t* r) { give(r, g_eye); };
     n[0x562E51A9867EED7Dull] = [](const Cells&, uint64_t*) { ++g_fixed; };
-    n[0x5ACC207E04945AEFull] = [](const Cells&, uint64_t* r) { std::memcpy(r, &g_carSpeed, 4); };
+    n[0x5ACC207E04945AEFull] = [](const Cells& a, uint64_t* r) {
+        const auto it = g_rolling.find(a[0]);
+        std::memcpy(r, it == g_rolling.end() ? &g_carSpeed : &it->second.speed, 4);
+    };
+    n[0x69A0F5D6F7600D04ull] = [](const Cells& a, uint64_t*) { Rolling& r = g_rolling[a[2]]; r.to = arg<Vector3>(a, 4); r.told = arg<float>(a, 6); ++r.orders; };
+    n[0x4CC61ED63BD62311ull] = [](const Cells& a, uint64_t*) { Rolling& r = g_rolling[a[2]]; r.speed = r.told = 0; };
     n[0xB7CB1BED799F158Eull] = [](const Cells&, uint64_t* r) { r[0] = g_gameCam; };
     n[0xCE552407408387F8ull] = [](const Cells&, uint64_t* r) { r[0] = g_cinematicCam; };
     n[0xA89B909E4BE89767ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_room); };
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); g_stars = std::min(g_stars, g_maxStars); };
-    n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.frozen : g_frozen) = a[2] != 0; };
-    n[0x6C660BB25792A0F9ull] = [](const Cells&, uint64_t* r) { give(r, g_pos); };
+    n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { if (g_rolling.count(a[0])) return void(g_rolling[a[0]].frozen = a[2] != 0); (isGhost(arg<Entity>(a, 0)) ? g_ghost.frozen : g_frozen) = a[2] != 0; };
+    n[0x6C660BB25792A0F9ull] = [](const Cells& a, uint64_t* r) { give(r, g_rolling.count(a[0]) ? g_rolling[a[0]].at : g_pos); };
     n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) {
+        if (g_rolling.count(a[0])) return void(g_rolling[a[0]].at = arg<Vector3>(a, 2));
         if (isGhost(arg<Entity>(a, 0))) return ++g_ghost.moves, void(g_ghost.at = arg<Vector3>(a, 2));
         ++g_moves;
         g_pos = arg<Vector3>(a, 2);
@@ -639,7 +662,7 @@ void drawRect(float x, float y, float w, float h, uint32_t c) {
 }
 void drawText(const char* text, float x, float y, float size, uint32_t c, int align) {
     g_drawn.push_back(text);
-    if (x > g_boxLeft && x < g_boxRight) {  // in the menu
+    if (menu::isOpen() && x > g_boxLeft && x < g_boxRight) {  // in the menu
         const float w = hud::width(text, size), left = align == 0 ? x : align == 1 ? x - w / 2 : x - w;
         if (left < g_boxLeft || left + w > g_boxRight - 0.004f) g_outside.push_back(text);
     }
@@ -649,6 +672,12 @@ BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
     for (int i = 0; i < 5; ++i) scriptWait(0);  // it takes a few frames
     g_spawned.push_back(key);
     *out = Vehicle{0x100 + g_spawned.size(), 0x44};
+    return TRUE;
+}
+BOOL spawnPed(uint64_t, Vector3, float, Ped* out) {
+    for (int i = 0; i < 5; ++i) scriptWait(0);
+    if (g_noDrivers) return FALSE;
+    *out = Ped{0x9000 + uint64_t(++g_drivers), 0x55};
     return TRUE;
 }
 BOOL addStoryCash() {
@@ -740,6 +769,7 @@ std::string& plateOf(const Entity& v) {
 }
 bool g_plated = true;            // a boat has none
 int g_plateWrites = 0;
+float* testCharge(const Vehicle&) { return g_charge; }
 bool testPlate(const Vehicle& v, std::string* text) { return *text = plateOf(v), g_plated; }
 bool testSetPlate(const Vehicle& v, const std::string& text) {
     if (!g_plated) return false;
@@ -891,6 +921,60 @@ void races() {
         check(run.time() > 10.0005 && gl::read(gl::write(run), &again), "a finish right after another moment takes its place");
         check(gl::look(2) == 0 && gl::look(30) == gl::kLook && gl::look(6) > 0 && gl::look(6) < gl::kLook, "it fades out where it would be in your way");
     }
+    {   // The rivals' road, from a run that goes north, turns east, and once backs up a little.
+        namespace gl = ghost::logic;
+        namespace rl = rivals::logic;
+        gl::Ghost run;
+        run.car = 1;
+        double t = 0;
+        float x = 0, y = 0;
+        const auto go = [&](float dx, float dy, float heading, float speed, float metres) {
+            for (float m = 0; m < metres; m += speed * 0.05f) {
+                run.add({t, {x, y, 5}, goback::logic::fromAngles({0, 0, heading})});
+                t += 0.05, x += dx * speed * 0.05f, y += dy * speed * 0.05f;
+            }
+        };
+        go(0, 1, 0, 30, 200);
+        go(0, -1, 0, 5, 10);           // into the wall and back, still facing north
+        go(0, 1, 0, 10, 10);
+        const float corner = y;
+        go(1, 0, -1.5707963f, 30, 300);
+        run.add({t, {x, y, 5}, goback::logic::fromAngles({0, 0, -1.5707963f})}, true);
+        Race bend;
+        const auto addGate = [&bend](float gx, float gy, float dx, float dy) { Gate one; one.p.x = gx, one.p.y = gy, one.p.z = 5, one.dx = dx, one.dy = dy; bend.gates.push_back(one); };
+        addGate(0, 0, 0, 1); addGate(0, 100, 0, 1); addGate(150, corner, 1, 0); addGate(290, corner, 1, 0);
+        rl::Line road;
+        check(road.make(run, bend, 1) && std::fabs(road.gate(0) - 100) < 0.5f && std::fabs(road.length() - (corner + 290)) < 4, "the rivals' road is the run without the bit that was driven twice");
+        float side = 0;
+        check(std::fabs(road.find({2, 50, 5}, 0, 100, &side) - 50) < 0.1f && std::fabs(side - 2) < 0.01f, "where a car is on it, and how far to the right");
+        const rl::Spot right = road.at(corner + 100, 2);
+        check(std::fabs(right.at.y - (corner - 2)) < 0.3f && std::fabs(right.at.x - 100) < 2, "beside it, also after a corner");
+        check(road.at(road.length() + 40).at.x > 320, "after the finish it goes on");
+        check(road.speed(corner - 20, 30, 1) < 20 && road.speed(40, 30, 1) > 29 && std::fabs(road.speed(corner + 100, 30, 0.8f) - 24) < 0.5f, "slower before a slow place, and by skill");
+        check(!road.make(run, p2p, 1) && !road.make(gl::Ghost(), bend, 1), "no road without every checkpoint");
+        const rl::Car me{50, -1.6f, 30};
+        check(rl::pass(me, -1.6f, {}) == -1.6f && rl::pass(me, -1.6f, {{60, -1.6f, 20}}) > 0.7f && rl::pass(me, -1.6f, {{60, 1.6f, 20}, {60, -1.6f, 40}, {20, -1.6f, 0}}) == -1.6f,
+              "they pass a slower one on the other side");
+        check(rl::behind(me, 30, {{56, -1.6f, 12}}) == 12 && rl::behind(me, 30, {{56, 1.6f, 12}, {40, -1.6f, 0}}) == 30 && rl::behind(me, 30, {{55, -1.6f, 0}}) == 5, "and don't push who is right in front");
+        const goback::logic::Point aim = rl::beyond({0, 0, 0}, {3, 4, 0}, 30);
+        check(std::fabs(aim.x / aim.y - 0.75f) < 0.001f && std::hypot(aim.x, aim.y) > 30 * 30 / 10.f, "they are sent the same way, but further than they need to stop");
+        float held = 0;
+        for (int i = 0; i < 60; ++i) held = rl::pace(held, held, 30, 1 / 60.f);
+        check(std::fabs(held - 6) < 0.1f && rl::pace(10, 12, 30, 0.01f) == 12 && rl::pace(30, 8, 30, 0.01f) < 9 && rl::pace(30, 30, 10, 0.1f) > 29, "a speed that grows and falls as a car's, and starts anew after a crash");
+        // A checkpoint missed at 200 m: on to 300, and back at 160 with a jump.
+        gl::Ghost again;
+        again.car = 1;
+        double when = 0;
+        for (float d = 0; d < 300; d += 1.5f, when += 0.05) again.add({when, {d > 170 ? 20.f : 0.f, d, 5}, {}});
+        for (float d = 160; d < 400; d += 1.5f, when += 0.05) again.add({when, {0, d, 5}, {}});
+        Race straight;
+        for (const float d : {0.f, 160.f, 200.f, 390.f}) { Gate one; one.p.y = d; one.p.z = 5; straight.gates.push_back(one); }
+        rl::Line direct;
+        check(direct.make(again, straight, 1) && std::fabs(direct.length() - 390) < 8 && std::fabs(direct.at(250).at.x) < 0.1f, "what you drove before going back to a checkpoint isn't their road");
+        check(rl::placeText(1) == "1ST" && rl::placeText(2) == "2ND" && rl::placeText(3) == "3RD" && rl::placeText(12) == "12TH", "1ST, 2ND, 3RD");
+        check(spawner::modelKey("a_m_y_aa_streetwear_casual_mixed_mid_00") == 0x2D0764B63AE0CB7Eull, "a driver's model key");
+    }
+
     // races.txt: out and in again.
     p2p.name = "Dock | Run";
     loop.name = "Block";
@@ -1886,14 +1970,23 @@ int main(int argc, char** argv) {
     check(g_leastFuel == 0 && g_fuelOf == other, "switched off, fuel runs down as usual");
     g_ride = mineNow;
     g_inCar = true; on("Infinite Boost"); tap(VK_RETURN); frames(3);
-    check(said("This vehicle has no nitrous: the Mod Shop has it, under Performance") && g_nitrous == 0, "Infinite Boost says when a vehicle has none");
+    check(said("This vehicle has no boost: the Mod Shop has nitrous, under Performance") && g_nitrous == 0 && g_charge[0] == 0, "Infinite Boost says when a vehicle has none");
     g_bottle = 6; g_nitrous = 2; g_boosting = true; frames(2);
     check(g_nitrous == 6, "nitrous is full once it has some");
     g_nitrous = 5; frames(1);
     check(g_nitrous == 6, "and filled again every frame while you use it");
     tap(VK_RETURN); frames(2); g_nitrous = 3; frames(30);
     check(g_nitrous == 3, "switched off, it runs out as usual");
-    g_bottle = 0; g_boosting = false;
+    g_bottle = 0; g_boosting = false; g_nitrous = 0;
+    g_charge[0] = 1; g_charge[1] = 4; g_charge[2] = 1; frames(30);
+    check(g_charge[0] == 1, "nor is an electric car's boost touched while it is off");
+    size_t beforeCharge = g_said.size();
+    tap(VK_RETURN); frames(2);
+    check(g_charge[0] == 4 && !saidAfter(beforeCharge, "This vehicle has no boost: the Mod Shop has nitrous, under Performance"), "Infinite Boost fills an electric car's boost");
+    g_charge[0] = 3; frames(1);
+    check(g_charge[0] == 4 && g_charge[1] == 4 && g_nitrous == 0, "and again every frame, its size left alone");
+    tap(VK_RETURN); frames(2);
+    g_charge[0] = g_charge[1] = g_charge[2] = 0;
     g_inCar = true; g_carSpeed = 44.704f; frames(120);
     check(drawn("100") && drawn("MPH") && drawn("PEAK 100") && drawn("200"), "the speedometer: 100 mph");
     pick("Speedometer");
@@ -2497,6 +2590,129 @@ int main(int argc, char** argv) {
     check(run(25) == 1 && ghostText() == slow && g_removed == gone + 1, "a slower run leaves the ghost as it is, and its vehicle goes at the finish");
     check(run(60) == 1 && ghostText() != slow && ghostFiles() == 1, "a faster one becomes the ghost");
     check(settings().find("race.ghost") != std::string::npos, "its switch is saved");
+    // Rivals.
+    {
+        const auto away = [](int i) { return std::next(g_rolling.begin(), i)->second; };
+        const auto start = [&] { on("Race"); tap(VK_RETURN); frames(3); };
+        const auto race = [&](float metres, float speed) {
+            for (float m = 0; m < metres; m += speed / 60) { roll(); g_pos.y += speed / 60; g_carSpeed = speed; g_clock += 17; frames(1); }
+        };
+        tap(VK_BACK);
+        check(g_rolling.empty() && here() != "", "no rivals until you want some");
+        pick("Rivals");
+        on("How Many"); tap(VK_LEFT); tap(VK_LEFT); tap(VK_LEFT);
+        check(drawn("< 3 >") && drawn("Medium"), "three of them");
+        if (pictures) picture("rivals_page");
+        tap(VK_BACK); pick("Dock Run");
+        check(drawn("After your first finish"), "a race without a run of yours has none yet");
+        tap(VK_RETURN); frames(3);
+        check(said("No rivals yet: finish this race once, so they know the road") && drawn("3") && g_rolling.empty(), "and says why");
+        g_clock += 16; g_inCar = false; frames(200); g_inCar = true;
+        tap(VK_F12); tap(VK_BACK); pick("Beach Run");
+        const size_t had = g_spawned.size();
+        g_rolling.clear();
+        start();
+        check(drawn("YOUR RIVALS ARE COMING") && !drawn("0:00.00"), "the start waits for them");
+        frames(80); g_clock += 16; frames(1);
+        check(g_drivers == 3 && g_rolling.size() == 3 && g_spawned.size() >= had + 3 && drawn("0:00.00"), "three cars with a driver each, then the countdown");
+        check(std::fabs(away(0).at.y - 10) < 1.5f && std::fabs(away(2).at.y - 30) < 1.5f && away(0).at.x < 49 && away(1).at.x > 51 && away(0).speed == 0, "one behind the other ahead of you, standing");
+        check(drawn("4TH / 4") && g_inCar && !isGhost(g_ride), "you are the last, in your own car");
+        check(!ghostTold(), "the ghost isn't there before GO");
+        if (pictures) picture("rivals_start");
+        g_clock += 3000; frames(1);
+        race(150, 40);
+        check(away(0).orders > 5 && away(0).at.y > g_pos.y - 60 && away(0).speed > 20, "they drive");
+        {
+            std::vector<float> rows;
+            for (const std::string& s : g_strokes) {
+                float x = 0, y = 0;
+                if (s[0] == 'T' && s.size() > 2 && s.substr(s.size() - 2) == " m" && s.find("   ") != std::string::npos && std::istringstream(s.substr(2)) >> x >> y) rows.push_back(y);
+            }
+            bool apart = rows.size() == 8;  // three rivals and the ghost, each with its shadow
+            for (size_t i = 0; i + 2 < rows.size(); i += 2) for (size_t k = i + 2; k < rows.size(); k += 2) apart = apart && std::fabs(rows[i] - rows[k]) > 0.015f;
+            check(apart, "their names don't cover each other");
+        }
+        if (pictures) picture("rivals");
+        g_jammed = true;
+        for (auto& [id, r] : g_rolling) r.speed = 0;
+        race(180, 60);
+        check(drawn("1ST / 4"), "you pass them");
+        const float stood = away(2).at.y;
+        race(20, 5);
+        check(away(2).at.y > stood + 2, "one that is stuck is put back on the road");
+        g_jammed = false;
+        race(200, 60);
+        const auto told = [](const char* what) { for (const std::string& t : g_drawn) if (t.find(what) != std::string::npos) return true; return false; };
+        check(told("1ST OF 4     "), "first at the finish");
+        if (pictures) picture("rivals_result");
+        const int removedBefore = g_removed;
+        const size_t made = g_spawned.size();
+        tap(VK_F12); tap(VK_BACK); on("Race Again"); tap(VK_RETURN); frames(3);
+        check(g_drivers == 3 && std::fabs(away(1).at.y - 20) < 1.5f, "again: the same ones, back at the start");
+        check(g_spawned.size() <= made + 1, "nobody new is made");
+        g_clock += 3000; frames(1);
+        race(60, 1);                    // you crawl: they are gone, and finish without you
+        check(drawn("4TH / 4") && away(0).at.y > 400, "they finish without you");
+        race(3, 1);
+        g_pos.y += 1; g_clock += 16;
+        g_inCar = false; frames(200); g_inCar = true;
+        check(g_removed >= removedBefore + 6, "and go when the race is over, drivers and cars");
+        g_noDrivers = true; g_rolling.clear();
+        tap(VK_F12); pick("Beach Run"); start(); frames(120); g_clock += 16; frames(1);
+        check(said("The rivals couldn't be made") && drawn("0:00.00"), "without them you race alone");
+        g_clock += 16; g_inCar = false; frames(200); g_inCar = true;
+        g_noDrivers = false;
+        tap(VK_F12); tap(VK_BACK); pick("Beach Run"); start();
+        g_inCar = false; frames(60); g_inCar = true;
+        const int left = g_removed;
+        frames(120);
+        check(g_removed >= left && said("Race stopped: you left the vehicle"), "leaving while they are made");
+        tap(VK_F12); tap(VK_BACK); pick("Rivals");
+        on("How Many"); for (int i = 0; i < 3; ++i) tap(VK_RIGHT);
+        check(settings().find("race.rivals") != std::string::npos, "their settings are saved");
+        tap(VK_BACK); pick("Beach Run");
+        g_rolling.clear(); g_carSpeed = 0;
+    }
+    {   // A missed checkpoint, and back to the one before.
+        const auto told = [](const char* what) { for (const std::string& t : g_drawn) if (t.find(what) != std::string::npos) return true; return false; };
+        race::backToLast(); frames(1);
+        check(said("You're not in a race"), "no way back without a race");
+        on("Race"); tap(VK_RETURN); frames(3);
+        g_clock += 3000; frames(80);
+        g_carSpeed = 40;
+        drive(120, 40);
+        g_turned = game::vec(0.05f, 0.3f, 0.1f);
+        drive(80, 40);
+        check(drawn("CHECKPOINT 2 / 3") && !drawn("CHECKPOINT MISSED"), "the first checkpoint");
+        for (int i = 0; i < 30; ++i) g_pos.x += 1, drive(0.5f, 30);
+        drive(150, 40);
+        check(drawn("CHECKPOINT 2 / 3") && drawn("CHECKPOINT MISSED") && told("Settings > Shortcuts"), "driving by the second one is told, and what helps");
+        if (pictures) picture("missed");
+        const int clockThen = g_clock;
+        g_loaded = false; g_held0 = 1;
+        tap(VK_F12); tap(VK_BACK); on("Last Checkpoint"); 
+        check(drawn("Restart Race"), "both are in the menu");
+        if (pictures) picture("race_running");
+        tap(VK_RETURN);
+        for (int i = 0; i < 20; ++i) g_clock += 16, frames(1);
+        const float line = g_pos.y;
+        check(line > 155 && line < 165 && g_pos.x == 50 && g_held0 == 0 && !g_frozen, "back at the first one, held until the road is loaded");
+        check(g_turned.x == 0.05f && g_turned.y == 0 && g_turned.z == 0.1f, "facing as you did, upright");
+        g_loaded = true;
+        for (int i = 0; i < 8; ++i) g_clock += 16, frames(1);
+        check(g_held0 == 40 && !drawn("CHECKPOINT MISSED") && drawn("CHECKPOINT 2 / 3") && g_clock > clockThen, "on as fast as you were, with the clock running");
+        drive(200, 40);
+        check(drawn("CHECKPOINT 3 / 3"), "this time it counts");
+        race::restart(); frames(3);
+        check(g_pos.y < 1 && drawn("CHECKPOINT 1 / 3") && drawn("3"), "Restart Race");
+        g_clock += 3000; frames(1); g_clock += 16; frames(1);
+        drive(20, 40);
+        race::backToLast(); frames(3);
+        check(g_pos.y < 1 && drawn("3"), "before the first checkpoint it is the start line");
+        g_clock += 16; g_inCar = false; frames(200); g_inCar = true;
+        g_turned = {}; g_carSpeed = 0;
+        tap(VK_F12); pick("Beach Run");
+    }
     pick("Delete Race");
     check(said("Press again to delete this race") && drawn("Delete Race"), "deleting asks first");
     tap(VK_RETURN); frames(1);
