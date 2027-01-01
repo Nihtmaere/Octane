@@ -202,6 +202,8 @@ void tick(double now, double time, const Vector3& me) {
     show(time > g_best.time() + 3 ? 0 : logic::look(race::logic::dist(game::vec(g_at.x, g_at.y, g_at.z), me)));
 }
 
+bool is(const Vehicle& v) { return g_car.valid() && v == g_car; }
+
 bool visible(Vector3* at) {
     if (!g_wanted || g_waiting || !g_shown || g_look <= 0 || !g_car.valid()) return false;
     *at = game::vec(g_at.x, g_at.y, g_at.z);

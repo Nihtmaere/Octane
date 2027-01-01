@@ -194,5 +194,5 @@ inline constexpr Part kNamed[] = {
     {0xB46A82A2, "Stage 4"}, {0x77B196AF, "Stage 1"}, {0x86EB3522, "Stage 2"}, {0xA4136F72, "Stage 3"}, {0x2D588206, "Stage 4"},
     {0x1E8930A1, "Stage 1"}, {0x1046941C, "Stage 2"}, {0x04BF7D0E, "Stage 3"}, {0xEE815092, "Stage 4"}, {0xFB581211, "Level 1"},
     {0x31CA7EF5, "Level 2"}, {0x20D4DD0A, "Level 3"}, {0xA543027C, "Supercharger"}, {0x03B0DBD7, "Turbo"},
-    {0x63859D31, "Upgraded Air Filter"}, {0x30BEC6CA, "Full Intake"}, {0x587B20F4, "Nitrous"},
+    {0x63859D31, "Upgraded Air Filter"}, {0x30BEC6CA, "Full Intake"}, {0x587B20F4, "Nitrous"}, {0x1B6F6504, "Electric Boost"},
 };

@@ -151,6 +151,7 @@ void record(const Vehicle& mine, const Vector3& at, double time, bool last);  //
 void finished(uint64_t id, int laps, const std::string& carName);  // what was recorded becomes the ghost if it is faster
 void tick(double now, double time, const Vector3& me);  // every frame of a race. `time`: from GO, below 0 until then
 bool visible(Vector3* at);
+bool is(const Vehicle& v);      // its vehicle: nobody has to make way for it
 void drop();                    // the race is over
 void forget(uint64_t id);       // its ghosts, for every number of laps
 }  // namespace ghost

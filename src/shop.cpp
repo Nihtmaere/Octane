@@ -534,7 +534,7 @@ void upgrade() {
         if (kChoices[row].section != kPerformance) continue;
         for (int i = countOf(*c, row) - 1; i >= 0; --i) {
             const std::string name = nameOf(*c, row, i);
-            if (name != "Stage 4" && name != "Level 3" && name != "Supercharger" && name != "Full Intake" && name != "Nitrous") continue;
+            if (name != "Stage 4" && name != "Level 3" && name != "Supercharger" && name != "Full Intake" && name != "Nitrous" && name != "Electric Boost") continue;
             fit(*c, row, i);
             done += current(*c, row) == i;
             break;
@@ -667,7 +667,7 @@ void fillRims(menu::Page& p) {
 void fillSection(menu::Page& p, Section section) {
     if (onFoot(p)) return;
     Car& c = *mine();
-    if (section == kPerformance) p.button("Full Upgrade", "The best engine, transmission, induction and nitrous this vehicle takes.", upgrade);
+    if (section == kPerformance) p.button("Full Upgrade", "The best engine, transmission, induction and boost this vehicle takes.", upgrade);
     if (section == kArmor)
         p.button("Full Armor", "Maximum body armor, bulletproof glass and tires. My Garage keeps it with the car.", [] { armor(true); }).fresh = "armor";
     if (section == kWheels) {

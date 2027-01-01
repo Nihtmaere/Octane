@@ -3,6 +3,8 @@
 #pragma once
 #include "ghost_logic.h"
 
+#include <functional>
+
 namespace rivals::logic {
 
 using goback::logic::apart;
@@ -158,6 +160,50 @@ inline float behind(const Car& me, float want, const std::vector<Car>& others) {
         if (gap > 1 && gap < 6 + me.speed * 0.5f && std::fabs(o.side - me.side) < 1.9f) want = std::min(want, std::max(5.f, o.speed + (gap - 6) * 0.8f));
     }
     return want;
+}
+
+// A vehicle on the road that isn't racing. `speed` is along the road, below 0 when it comes towards you; `across` to the right of it.
+struct Other { float s = 0, side = 0, speed = 0, across = 0; };
+constexpr float kSpace = 4;    // metres between the middles of two cars, one behind the other, that nearly touch
+constexpr float kWide = 3.6f;  // how far beside your line they go for it
+inline float sight(float speed) { return std::clamp(20 + speed * 2.4f, 30.f, 120.f); }  // how far ahead they look
+
+// Seconds until you are level with it; far more than anyone looks ahead when you won't be.
+inline float meets(const Car& me, const Other& o) {
+    const float gap = o.s - me.s, closing = std::max(me.speed, 8.f) - o.speed;
+    if (gap < -kSpace || (gap > kSpace && closing < 0.5f)) return 1000;
+    return gap <= kSpace ? 0 : (gap - kSpace) / closing;
+}
+
+struct Way { float side = 0, want = 0; bool dodge = false; };
+
+// Round the traffic: the side to drive on, near `home`, and how fast. `racers` are only kept clear of, as pass() and behind() are about them.
+inline Way around(const Car& me, float home, float want, const std::vector<Other>& traffic, const std::vector<Car>& racers,
+                  const std::function<bool(float)>& road = {}) {
+    constexpr float kAhead = 2.8f, kClear = 2.6f, kAside = 3, kBrakes = 7;  // seconds; metres; metres a second sideways; each second
+    struct Near { float in, side, clear, gap, speed; };
+    std::vector<Near> list;
+    for (const Other& o : traffic)
+        if (const float in = meets(me, o); in < kAhead) list.push_back({in, o.side + o.across * in, kClear + std::min(2.f, std::fabs(o.across) * 0.25f), o.s - me.s, o.speed});
+    const auto hits = [](const Near& n, float side) { return std::fabs(side - n.side) < n.clear; };
+    Way way{home, want, false};
+    if (std::none_of(list.begin(), list.end(), [&](const Near& n) { return hits(n, home) || hits(n, me.side); })) return way;
+    float least = 1e9f;
+    for (int i = -9; i <= 9; ++i) {
+        const float side = float(i) * kWide / 9;
+        float cost = std::fabs(side - home) * 0.4f + std::fabs(side - me.side) * 0.6f;
+        for (const Near& n : list) if (hits(n, side)) cost += 40 / (0.4f + n.in) + 4 * (n.clear - std::fabs(side - n.side));
+        for (const Car& r : racers) if (std::fabs(r.s - me.s) < 6 && std::fabs(side - r.side) < 2.2f) cost += 12;
+        if (road && !road(side)) cost += 8;
+        if (cost < least) least = cost, way.side = side;
+    }
+    way.dodge = true;
+    for (const Near& n : list) {  // no way past it, or no time to get there: slow down to what it does
+        const float aside = n.clear - std::fabs(me.side - n.side);
+        if (n.gap > 0 && (hits(n, way.side) || (aside > 0 && n.in < aside / kAside + 0.3f)))
+            way.want = std::min(way.want, std::max(2.f, std::sqrt(std::pow(std::max(0.f, n.speed), 2.f) + 2 * kBrakes * std::max(0.f, n.gap - kSpace - 2))));
+    }
+    return way;
 }
 
 // A driver slows down to stop at the point he is told, however fast he should go. So it lies in the same direction, but further away

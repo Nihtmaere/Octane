@@ -166,6 +166,14 @@ static auto reader() {
 }
 bool canChangeParts() { return reader() != nullptr; }
 
+int vehicles(std::vector<Vehicle>* out) {
+    static const auto fn = find<int (*)(int, Entity*, int)>("worldGetAll");
+    out->resize(1024);
+    const int n = fn ? fn(1, out->data(), int(out->size())) : -1;
+    out->resize(size_t(std::clamp(n, 0, int(out->size()))));
+    return n;
+}
+
 std::vector<uint32_t> parts(const Vehicle& v) {
     std::vector<uint32_t> out(1024);
     const int n = reader() ? reader()(v, out.data(), int(out.size())) : 0;

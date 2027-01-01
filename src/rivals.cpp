@@ -2,6 +2,7 @@
 //   - Near you they are real: a driver at the wheel is told, a few times a second, which point ahead to steer for and how fast to go.
 //     He steers; the speed is held for him, as the game's drivers are slower than you and yours has parts and nitrous theirs doesn't.
 //   - Far from you the game has no road under them. There they are held still and moved along the line, and let go again as you come near.
+//   - They look for the traffic ahead of them and drive round it, or brake when there is no room.
 //   - They start ahead of you, one behind the other: the road there is known to be free, what is behind the start line isn't.
 #include "features.h"
 #include "models.h"
@@ -36,6 +37,10 @@ struct Rival {
     double order = 0, slowSince = 0, doneAt = 0;
     Point aim;                               // of the last order
     float want = 0, pace = 0;                // the speed of the last order, and the one it is held at on the way there
+    bool dodging = false;
+    int dodges = 0;
+    Point start;                             // where it stands until GO
+    double braked = 0;
     float drove = 0, wanted = 0, seconds = 0, helped = 0;  // for the log: metres done and asked for, and for how long
 };
 
@@ -50,6 +55,8 @@ unsigned g_round = 0;                        // a new one with every drop(): a j
 double g_giveUp = 0, g_clock = 0;
 float g_mine = 0;                            // how far along you are
 int g_result = 0;
+bool g_told = false;                         // how many vehicles there are, once a race
+int g_seen = 0;                              // the most vehicles one of them saw at once, for the log
 
 bool there(const Entity& e) { return e.valid() && ENTITY::DOES_ENTITY_EXIST(e); }
 Vector3 vec(const Point& p) { return game::vec(p.x, p.y, p.z); }
@@ -86,10 +93,13 @@ void brake(const Rival& r) { TASK::TASK_VEHICLE_TEMP_ACTION(r.driver, r.car, 27,
 
 void line(Rival& r) {  // on its place at the start
     r.now = {g_gap * float(r.index + 1), logic::lane(r.index), 0};
-    r.done = false;
+    r.done = r.dodging = false;
+    r.dodges = 0;
+    r.braked = 0;
     r.order = r.slowSince = r.doneAt = 0;
     r.want = r.pace = r.drove = r.wanted = r.seconds = r.helped = 0;
     hold(r, false);
+    r.start = g_line.at(r.now.s, r.now.side).at;
     put(r, g_line.at(r.now.s, r.now.side), 0.4f);
     VEHICLE::SET_VEHICLE_FORWARD_SPEED(r.car, 0.f, FALSE);
     brake(r);
@@ -146,9 +156,78 @@ void make(unsigned round, int count) {
     note(format("rivals: %d of %d at the start, %.0f m to drive", int(all.size()), count, g_line.length()));
 }
 
-// Puts it back on the road where it was, or a little further on. False: someone is in the way.
+bool racer(const Vehicle& v) { return std::any_of(g_all.begin(), g_all.end(), [&](const Rival& r) { return r.car == v; }); }
+
+// The traffic near you: one list for all of them, a few times a second. Not GET_CLOSEST_VEHICLE: that fails inside the game near some
+// vehicles (1.0.2.1, 2026-12-31), and leaves out others.
+struct Moving { Point at; float x = 0, y = 0; };  // metres a second, in the world
+std::vector<Moving> g_traffic;
+double g_looked = 0;
+
+void look(double now, const Point& me, const Vehicle& mine) {
+    if (now - g_looked < 0.1 && now >= g_looked) return;
+    g_looked = now;
+    g_traffic.clear();
+    std::vector<Vehicle> all;
+    const int count = hook::vehicles(&all);
+    if (!g_told) g_told = true, note(count < 0 ? std::string("rivals: this ViceHook doesn't list the vehicles: they don't see the traffic") : format("rivals: %d vehicles around", count));
+    for (const Vehicle& v : all) {
+        if (!v.valid() || v == mine || racer(v) || ghost::is(v) || !there(v)) continue;
+        Moving m;
+        m.at = point(game::position(v));
+        if (logic::apart(m.at, me) > kFar + 130) continue;
+        const Vector3 own = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, v, TRUE);  // GET_ENTITY_SPEED_VECTOR, its own way round
+        const float z = ENTITY::GET_ENTITY_ROTATION(v, 2).z;
+        m.x = own.x * std::cos(z) - own.y * std::sin(z);
+        m.y = own.x * std::sin(z) + own.y * std::cos(z);
+        g_traffic.push_back(m);
+    }
+}
+
+// Something that isn't racing stands or drives there.
+bool taken(const Point& at, float within) {
+    return std::any_of(g_traffic.begin(), g_traffic.end(), [&](const Moving& m) { return logic::apart(m.at, at) < within; });
+}
+
+// What of it is on the road ahead of r, or about to be.
+std::vector<logic::Other> trafficOf(const Rival& r) {
+    std::vector<logic::Other> list;
+    const float sight = logic::sight(r.now.speed);
+    const Point from = g_line.at(r.now.s).at;
+    for (const Moving& m : g_traffic) {
+        if (logic::apart(m.at, from) > sight + 10) continue;
+        logic::Other o;
+        o.s = g_line.find(m.at, r.now.s - 5, r.now.s + sight, &o.side);
+        const Spot on = g_line.at(o.s);
+        if (std::fabs(o.side) > 15 || logic::apart(m.at, on.at) > std::fabs(o.side) + 3 || std::fabs(m.at.z - on.at.z) > 4) continue;  // also: on a bridge, or under it
+        const logic::Heading h = logic::ahead(on.turn);
+        o.speed = m.x * h.x + m.y * h.y;
+        o.across = m.x * h.y - m.y * h.x;
+        list.push_back(o);
+    }
+    g_seen = std::max(g_seen, int(list.size()));
+    return list;
+}
+
+// Before GO: on its place, whatever its driver was told before.
+void wait(Rival& r, double now) {
+    if (r.out || r.held || !there(r.car) || !there(r.driver)) return;
+    if (now - r.braked > 1) r.braked = now, brake(r);
+    const Point at = point(game::position(r.car));
+    if (std::hypot(at.x - r.start.x, at.y - r.start.y) > 1.5f) {
+        note(format("rivals: %s left before GO: back to its place", r.name.c_str()));
+        put(r, g_line.at(r.now.s, r.now.side), 0.4f);
+        VEHICLE::SET_VEHICLE_FORWARD_SPEED(r.car, 0.f, FALSE);
+    } else if (!ENTITY::IS_ENTITY_IN_AIR(r.car) && ENTITY::GET_ENTITY_SPEED(r.car) > 0.05f) {
+        VEHICLE::SET_VEHICLE_FORWARD_SPEED(r.car, 0.f, FALSE);
+    }
+}
+
+// Puts it back on the road where it was, or further on when there is traffic. False: someone is in the way.
 bool rescue(Rival& r, const Point& me) {
-    const Spot at = g_line.at(r.now.s + 3, 0);
+    float on = r.now.s + 3;
+    for (int i = 0; i < 6 && taken(g_line.at(on).at, 6); ++i) on += 9;
+    const Spot at = g_line.at(on, 0);
     if (logic::apart(at.at, me) < 12) return false;
     for (const Rival& o : g_all)
         if (&o != &r && !o.out && logic::apart(g_line.at(o.now.s, o.now.side).at, at.at) < 9) return false;
@@ -157,6 +236,7 @@ bool rescue(Rival& r, const Point& me) {
     VEHICLE::SET_VEHICLE_FIXED(r.car);
     put(r, at, 0.4f);
     VEHICLE::SET_VEHICLE_FORWARD_SPEED(r.car, 8.f, FALSE);
+    r.now.s = on;
     r.now.side = 0;
     r.pace = 8;
     r.slowSince = r.order = 0;
@@ -182,14 +262,15 @@ void keepPace(Rival& r, const Point& at, float dt) {
 
 void tell(const Rival& r, const char* what) {
     const float t = std::max(0.1f, r.seconds);
-    note(format("rivals: %s %s; near you %.0f s at %.1f m/s, wanted %.1f, helped %.0f%% of the time", r.name.c_str(), what, r.seconds, r.drove / t, r.wanted / t, r.helped / t * 100));
+    note(format("rivals: %s %s; near you %.0f s at %.1f m/s, wanted %.1f, helped %.0f%% of the time; went round traffic %d times, saw up to %d vehicles", r.name.c_str(), what, r.seconds, r.drove / t, r.wanted / t, r.helped / t * 100, r.dodges, g_seen));
 }
 
 void drive(Rival& r, double now, float dt, const Point& me, const logic::Car& mine, double time) {
     if (r.out) return;
     if (!there(r.car) || !there(r.driver) || ENTITY::IS_ENTITY_DEAD(r.car) || PED::IS_PED_DEAD_OR_DYING(r.driver, TRUE)) {
         r.out = true;
-        return note(format("rivals: %s is out", r.name.c_str()));
+        return note(format("rivals: %s is out at %.0f m: %s", r.name.c_str(), r.now.s, !there(r.car) ? "no car" : !there(r.driver) ? "no driver" :
+                           ENTITY::IS_ENTITY_DEAD(r.car) ? "the car is wrecked" : "the driver is dead"));
     }
     const float end = g_line.length();
     if (r.held) {
@@ -197,7 +278,8 @@ void drive(Rival& r, double now, float dt, const Point& me, const logic::Car& mi
         const Spot at = g_line.at(r.now.s, logic::lane(r.index));
         put(r, at, 0);
         float ground = 0;
-        if (logic::apart(at.at, me) < kNear && game::ground(game::vec(at.at.x, at.at.y, at.at.z + 2), &ground) && at.at.z - ground < 5) {
+        if (logic::apart(at.at, me) < kNear && game::ground(game::vec(at.at.x, at.at.y, at.at.z + 2), &ground) && at.at.z - ground < 5 &&
+            (logic::apart(at.at, me) < kNear / 2 || !taken(at.at, 7))) {
             hold(r, false);
             VEHICLE::SET_VEHICLE_FORWARD_SPEED(r.car, r.now.speed, FALSE);
             r.pace = r.now.speed;
@@ -236,8 +318,12 @@ void drive(Rival& r, double now, float dt, const Point& me, const logic::Car& mi
     std::vector<logic::Car> others = {mine};
     for (const Rival& o : g_all) if (&o != &r && !o.out) others.push_back(o.now);
     const float s = r.done ? end + 40 : r.now.s + logic::Line::reach(r.now.speed);
-    const Spot to = g_line.at(s, logic::pass(r.now, logic::lane(r.index), others));
-    r.want = r.done ? 15.f : logic::behind(r.now, g_line.speed(r.now.s, r.now.speed, r.skill), others);
+    logic::Way way{logic::pass(r.now, logic::lane(r.index), others), r.done ? 15.f : logic::behind(r.now, g_line.speed(r.now.s, r.now.speed, r.skill), others)};
+    way = logic::around(r.now, way.side, way.want, trafficOf(r), others, [&](float side) { return PATHFIND::IS_POINT_ON_ROAD(vec(g_line.at(s, side).at), r.car) != FALSE; });
+    if (way.dodge && !r.dodging) ++r.dodges;
+    r.dodging = way.dodge;
+    const Spot to = g_line.at(s, way.side);
+    r.want = way.want;
     r.aim = logic::beyond(at, to.at, r.want);
     TASK::TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT(r.driver, r.car, vec(r.aim), r.want, 2.f, 0, FALSE);
     if (!r.done) keepPace(r, at, dt);
@@ -279,7 +365,8 @@ void row(menu::Page& p) {
 std::string about(uint64_t id, int laps) { return !g_count ? "Off" : known(id, laps) ? format("%d", g_count) : std::string("After your first finish"); }
 
 void ready(const race::logic::Race& race, int laps, const Vehicle& mine) {
-    g_result = 0;
+    g_result = g_seen = 0;
+    g_told = false;
     g_mine = 0;
     g_clock = 0;
     if (!g_count) return drop();
@@ -343,11 +430,15 @@ void tick(double now, double clock, double time, int passed, const Vehicle& mine
     if (!racing() || !there(mine)) return;
     const float dt = g_clock > 0 ? float(std::clamp(clock - g_clock, 0.0, 0.25)) : 0;
     g_clock = clock;
-    if (time < 0) return;  // before GO their brakes hold them
+    if (time < 0) {
+        for (Rival& r : g_all) wait(r, now);
+        return;
+    }
     logic::Car me;
     const Point at = point(game::position(mine));
     g_mine = me.s = g_line.find(at, g_line.gate(passed - 1), g_line.gate(passed), &me.side);
     me.speed = ENTITY::GET_ENTITY_SPEED(mine);
+    look(now, at, mine);
     for (Rival& r : g_all) drive(r, now, dt, at, me, time);
 }
 

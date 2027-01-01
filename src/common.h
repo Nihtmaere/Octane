@@ -60,6 +60,7 @@ std::vector<uint32_t> parts(const Vehicle& v);      // every part it has now; em
 bool addPart(const Vehicle& v, uint32_t part);      // takes the place of what was there; never one that crashes()
 bool crashes(uint32_t part);    // the game crashes when this part is put on a vehicle that is already there
 bool removePart(const Vehicle& v, uint32_t part);
+int vehicles(std::vector<Vehicle>* out);  // every one the game has now; -1 when that can't be told (before ViceHook 0.14.0)
 bool canAddCash();              // newer than ViceHook 0.4.0
 bool addCash();                 // the game's own cheat; false: it did not run. Only in a later:: job
 bool pad(VhPad* out);           // the pads as they are now (ViceHook 0.6.0); false without one

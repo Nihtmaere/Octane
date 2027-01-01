@@ -207,6 +207,7 @@ float g_held0 = 1;   // g_held0: the last speed the car was set to
 Vector3 g_marked;
 Vector3 g_pos;
 struct { Vector3 at, turned; bool frozen = false, solid = true, visible = true; int look = 255, moves = 0; } g_ghost;  // the vehicle that isn't yours
+Vehicle g_ghostCar;
 bool isGhost(const Entity& e) { return e.valid() && e.a >= 0x100 && e != g_ride; }
 // The vehicles of the rivals, by the first half of their reference: they do as their drivers are told, as the game's do. They need
 // time to get faster, and slow down to stop at the point they are sent to.
@@ -220,7 +221,7 @@ void roll() {
         if (r.frozen || g_jammed) continue;
         r.speed = std::max(0.f, r.speed + std::clamp(std::min(r.told, std::sqrt(20 * d)) - r.speed, -10.f / 60, 4.f / 60));
         if (d < 0.5f) continue;
-        r.at.x += dx / d * r.speed / 60, r.at.y += dy / d * r.speed / 60, r.at.z = r.to.z;
+        r.at.x += dx / d * r.speed / 60, r.at.y += dy / d * r.speed / 60;  // the ground keeps its height
     }
 }
 std::map<uint32_t, float> g_score;
@@ -367,11 +368,11 @@ void stubs() {
     n[0xEF7185CF3B34C7C6ull] = [](const Cells& a, uint64_t*) { if (!a[2]) g_immobilized &= ~2; };
     n[0x0522993D57192214ull] = [](const Cells& a, uint64_t* r) { r[0] = g_burst && a[2] == 1; };
     n[0xD69AB11FF2A2EE6Aull] = [](const Cells&, uint64_t* r) { r[0] = g_onWheels; };
-    n[0x95BE623A0D24F67Eull] = [](const Cells&, uint64_t* r) { give(r, game::vec(0.1f, g_forward, 0)); };
+    n[0x95BE623A0D24F67Eull] = [](const Cells& a, uint64_t* r) { if (g_rolling.count(a[0])) return give(r, game::vec(0, g_rolling[a[0]].speed, 0)); if (g_ghostCar.valid() && arg<Entity>(a, 0) == g_ghostCar) return give(r, Vector3{}); give(r, game::vec(0.1f, g_forward, 0)); };
     n[0x3CD34B701F635079ull] = [](const Cells& a, uint64_t* r) { give(r, isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned); };
     n[0x0121BBE16337CEB2ull] = [](const Cells& a, uint64_t*) { (isGhost(arg<Entity>(a, 0)) ? g_ghost.turned : g_turned) = arg<Vector3>(a, 2); };
     n[0xF6BAC47309907DF6ull] = [](const Cells& a, uint64_t*) { if (g_rolling.count(a[0])) return void(g_rolling[a[0]].solid = a[2] != 0); if (isGhost(arg<Entity>(a, 0))) g_ghost.solid = a[2] != 0; };
-    n[0xE2618458F20896D4ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.look = int(a[2]); };
+    n[0xE2618458F20896D4ull] = [](const Cells& a, uint64_t*) { if (isGhost(arg<Entity>(a, 0))) g_ghost.look = int(a[2]), g_ghostCar = arg<Entity>(a, 0); };
     n[0x91692E90E3664484ull] = [](const Cells& a, uint64_t*) { ++g_flings; g_flung = arg<Vector3>(a, 2); };
     n[0xEB31C3C7A18DFDD6ull] = [](const Cells&, uint64_t* r) { give(r, 1.f / 60); };
     n[0x7736AFC7CCE82124ull] = [](const Cells&, uint64_t* r) { r[0] = g_down; };
@@ -449,6 +450,7 @@ void stubs() {
         for (size_t k = 0; k < 3; ++k) *reinterpret_cast<int*>(a[k + 1]) = c[k];
         r[0] = 1;
     };
+    n[0x03AC94F6EDA40B54ull] = [](const Cells&, uint64_t* r) { r[0] = 1; };
     n[0x6DEF2C9A2589560Cull] = [](const Cells&, uint64_t* r) { r[0] = spawner::modelKey("vstr"); };
     n[0xA7D6A859FDAD2D4Aull] = [](const Cells&, uint64_t* r) { give(r, g_look); };
     n[0xD81D29F467466460ull] = [](const Cells&, uint64_t* r) { r[0] = 7; };
@@ -470,7 +472,7 @@ void stubs() {
     n[0x1D4867B52FB3052Eull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_maxStars); };
     n[0x11DC91E6D75B42D3ull] = [](const Cells& a, uint64_t*) { g_maxStars = int(a[0]); g_stars = std::min(g_stars, g_maxStars); };
     n[0x294E68AB82610485ull] = [](const Cells& a, uint64_t*) { if (g_rolling.count(a[0])) return void(g_rolling[a[0]].frozen = a[2] != 0); (isGhost(arg<Entity>(a, 0)) ? g_ghost.frozen : g_frozen) = a[2] != 0; };
-    n[0x6C660BB25792A0F9ull] = [](const Cells& a, uint64_t* r) { give(r, g_rolling.count(a[0]) ? g_rolling[a[0]].at : g_pos); };
+    n[0x6C660BB25792A0F9ull] = [](const Cells& a, uint64_t* r) { give(r, g_rolling.count(a[0]) ? g_rolling[a[0]].at : g_ghostCar.valid() && arg<Entity>(a, 0) == g_ghostCar && isGhost(g_ghostCar) ? g_ghost.at : g_pos); };
     n[0x53E25C7ADC65CCAEull] = [](const Cells& a, uint64_t*) {
         if (g_rolling.count(a[0])) return void(g_rolling[a[0]].at = arg<Vector3>(a, 2));
         if (isGhost(arg<Entity>(a, 0))) return ++g_ghost.moves, void(g_ghost.at = arg<Vector3>(a, 2));
@@ -674,6 +676,13 @@ BOOL spawnVehicle(uint64_t key, Vector3, float, Vehicle* out) {
     *out = Vehicle{0x100 + g_spawned.size(), 0x44};
     return TRUE;
 }
+__declspec(dllexport) int worldGetAll(int kind, Entity* out, int cap) {
+    std::vector<Entity> all = {g_ride};
+    for (const auto& [id, r] : g_rolling) all.push_back({id, 0x44});
+    if (g_ghostCar.valid()) all.push_back(g_ghostCar);
+    for (int i = 0; kind == 1 && i < int(all.size()) && i < cap; ++i) out[i] = all[size_t(i)];
+    return kind == 1 ? int(all.size()) : -1;
+}
 BOOL spawnPed(uint64_t, Vector3, float, Ped* out) {
     for (int i = 0; i < 5; ++i) scriptWait(0);
     if (g_noDrivers) return FALSE;
@@ -734,7 +743,8 @@ void showNotification(const char* text) { g_said.push_back(text); }
 void* getGameBase() { return g_image; }
 uint32_t getGameVersion() { return 1794606036; }
 uint32_t getHookVersion() { return 0x000900; }
-void logLine(const char*) {}
+std::vector<std::string> g_log;
+void logLine(const char* text) { g_log.push_back(text); }
 }
 namespace world {
 struct Sky { int32_t *before, *next, *blend, *persist, *over; };
@@ -786,6 +796,7 @@ std::vector<uint32_t> testFitting(uint32_t slot) {
     if (slot == 0xBF7DCC43) return {0x92, 0x91, 0xB8F23806};
     if (slot == 0x8D608FF1) return {0xAA5F0C9F};
     if (slot == 0x1324C9DA) return {0x13910C13, 0x1D07C02C, 0x83FD8E1A};
+    if (slot == 0xCF237743) return {0x1B6F6504};  // an electric car
     return {};
 }
 
@@ -956,6 +967,14 @@ void races() {
         check(rl::pass(me, -1.6f, {}) == -1.6f && rl::pass(me, -1.6f, {{60, -1.6f, 20}}) > 0.7f && rl::pass(me, -1.6f, {{60, 1.6f, 20}, {60, -1.6f, 40}, {20, -1.6f, 0}}) == -1.6f,
               "they pass a slower one on the other side");
         check(rl::behind(me, 30, {{56, -1.6f, 12}}) == 12 && rl::behind(me, 30, {{56, 1.6f, 12}, {40, -1.6f, 0}}) == 30 && rl::behind(me, 30, {{55, -1.6f, 0}}) == 5, "and don't push who is right in front");
+        const auto round = [&](std::vector<rl::Other> cars, std::vector<rl::Car> racers = {}) { return rl::around(me, -1.6f, 30, cars, racers); };
+        check(!round({}).dodge && !round({{90, 3, 0, 0}}).dodge && !round({{300, -1.6f, 0, 0}}).dodge && !round({{70, -1.6f, 32, 0}}).dodge && !round({{40, -1.6f, 0, 0}}).dodge, "traffic that isn't in their way changes nothing");
+        check(round({{110, -1.6f, 0, 0}}).side > 0.9f && round({{110, -1.6f, 0, 0}}).want == 30, "round a car that stands on the road, at full speed");
+        check(round({{150, -1, -20, 0}}).dodge && std::fabs(round({{150, -1, -20, 0}}).side + 1) >= 2.5f, "out of the way of one that comes towards them");
+        check(round({{100, -1.6f, 10, 0}, {101, 1.6f, 10, 0}}).want < 28 && round({{70, -1.6f, 0, 0}, {70, 1.6f, 0, 0}}).want < 15, "no room: they brake");
+        check(round({{62, -1.6f, 0, 0}}).want < 12 && round({{62, -1.6f, 0, 0}}).side > 0.9f, "too late to go round without braking");
+        check(round({{110, 12, 0, -7}}).dodge && !round({{110, 12, 0, 7}}).dodge, "one that crosses the road is seen before it is there");
+        check(rl::around(me, -1.6f, 30, {{110, -0.4f, 0, 0}}, {}, [](float to) { return to < 1; }).side < -2.5f, "rather on the road than beside it");
         const goback::logic::Point aim = rl::beyond({0, 0, 0}, {3, 4, 0}, 30);
         check(std::fabs(aim.x / aim.y - 0.75f) < 0.001f && std::hypot(aim.x, aim.y) > 30 * 30 / 10.f, "they are sent the same way, but further than they need to stop");
         float held = 0;
@@ -1616,7 +1635,9 @@ int main(int argc, char** argv) {
     tap(VK_BACK); tap(VK_BACK); tap(VK_BACK); pick("Performance");
     check(drawn("Full Upgrade") && drawn("Engine") && drawn("Stage 1"), "an engine upgrade fitted elsewhere is shown");
     tap(VK_RETURN);
-    check(said("Upgrades fitted: 1") && std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) == 1, "Full Upgrade takes stage 4");
+    check(said("Upgrades fitted: 2") && std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) == 1, "Full Upgrade takes stage 4");
+    check(drawn("Electric Boost") && std::count(g_parts.begin(), g_parts.end(), 0x1B6F6504u) == 1, "and the boost of an electric car");
+    g_parts.erase(std::remove(g_parts.begin(), g_parts.end(), 0x1B6F6504u), g_parts.end());
     if (pictures) picture("performance");
     tap(VK_DOWN); tap(VK_RIGHT);
     check(drawn("< Stock >") && !std::count(g_parts.begin(), g_parts.end(), 0x83FD8E1Au) &&
@@ -2594,8 +2615,13 @@ int main(int argc, char** argv) {
     {
         const auto away = [](int i) { return std::next(g_rolling.begin(), i)->second; };
         const auto start = [&] { on("Race"); tap(VK_RETURN); frames(3); };
+        float closest = 1000;            // that a rival came to the car standing on the road
         const auto race = [&](float metres, float speed) {
-            for (float m = 0; m < metres; m += speed / 60) { roll(); g_pos.y += speed / 60; g_carSpeed = speed; g_clock += 17; frames(1); }
+            for (float m = 0; m < metres; m += speed / 60) {
+                roll();
+                if (g_rolling.count(0xF001)) for (int i = 0; i < 3; ++i) closest = std::min(closest, std::hypot(away(i).at.x - g_rolling[0xF001].at.x, away(i).at.y - g_rolling[0xF001].at.y));
+                g_pos.y += speed / 60; g_carSpeed = speed; g_clock += 17; frames(1);
+            }
         };
         tap(VK_BACK);
         check(g_rolling.empty() && here() != "", "no rivals until you want some");
@@ -2620,8 +2646,8 @@ int main(int argc, char** argv) {
         check(!ghostTold(), "the ghost isn't there before GO");
         if (pictures) picture("rivals_start");
         g_clock += 3000; frames(1);
-        race(150, 40);
-        check(away(0).orders > 5 && away(0).at.y > g_pos.y - 60 && away(0).speed > 20, "they drive");
+        g_rolling[0xF001].at = game::vec(48.4f, 95, g_pos.z);
+        race(40, 10);
         {
             std::vector<float> rows;
             for (const std::string& s : g_strokes) {
@@ -2633,6 +2659,10 @@ int main(int argc, char** argv) {
             check(apart, "their names don't cover each other");
         }
         if (pictures) picture("rivals");
+        race(110, 28);
+        g_rolling.erase(0xF001);
+        check(closest > 2.2f && closest < 4, "round a car that stands on the road");
+        check(away(0).orders > 5 && away(0).at.y > g_pos.y - 60 && away(0).speed > 20, "they drive");
         g_jammed = true;
         for (auto& [id, r] : g_rolling) r.speed = 0;
         race(180, 60);
@@ -2650,9 +2680,18 @@ int main(int argc, char** argv) {
         tap(VK_F12); tap(VK_BACK); on("Race Again"); tap(VK_RETURN); frames(3);
         check(g_drivers == 3 && std::fabs(away(1).at.y - 20) < 1.5f, "again: the same ones, back at the start");
         check(g_spawned.size() <= made + 1, "nobody new is made");
-        g_clock += 3000; frames(1);
+        for (int i = 0; i < 90; ++i) {  // drivers who don't wait
+            for (auto& [id, r] : g_rolling) r.to = game::vec(50, 400, 5), r.told = 40;
+            roll(); g_clock += 16; frames(1);
+        }
+        check(drawn("0:00.00") && std::fabs(away(0).at.y - 10) < 1.5f && std::fabs(away(1).at.y - 20) < 1.5f && away(0).speed < 0.1f, "nobody leaves before GO");
+        g_log.clear();
+        g_clock += 1560; frames(1);     // 3 s since the countdown began
         race(60, 1);                    // you crawl: they are gone, and finish without you
         check(drawn("4TH / 4") && away(0).at.y > 400, "they finish without you");
+        int reports = 0, dodged = 0;
+        for (const std::string& line : g_log) if (line.find("went round traffic") != std::string::npos) ++reports, dodged += line.find("traffic 0 times") == std::string::npos;
+        check(reports == 3 && !dodged, "the ghost that overtakes them is no traffic");
         race(3, 1);
         g_pos.y += 1; g_clock += 16;
         g_inCar = false; frames(200); g_inCar = true;

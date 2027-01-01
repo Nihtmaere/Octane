@@ -32,7 +32,7 @@ scratch. It has only been tried on jaxe so far.
 - **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite boost (nitrous, and that of electric cars), never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle
   and your **ghost**: your fastest run drives along as a see-through vehicle you can't bump into
-  and **rivals**: up to five other drivers who learn the road from that run, in three skills.
+  and **rivals**: up to five other drivers who learn the road from that run, in three skills, and steer round the traffic (needs ViceHook 0.14.0).
   Missed a checkpoint? Go back to the last one, or restart, from the menu or on a button
   (`Octane\races.txt` and `Octane\ghosts`; the races of Octane 1.x are taken over from `Kerosene\races.txt`)
 - **Teleport:** to your waypoint, and back; save your own spots and name them; 1,400 named places by area or by search (shops, landmarks, beaches)
