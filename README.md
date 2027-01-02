@@ -13,7 +13,7 @@ scratch. It has only been tried on jaxe so far.
 **F12** opens the menu, or **R1 (RB) + D-pad Left** on a pad. Xbox pads, DualSense and DualShock 4 work. Arrows move and change, Enter picks, Backspace goes back. While it is open the game gets no buttons, so nothing is fired or pressed by mistake; you can still walk, look around and drive.
 
 - **Search:** a box at the top of Home finds any option on any page by part of its name, and uses it right there
-- **Player:** god mode, heal, clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), your wanted level up and down from none to six stars, and a lock that keeps it, noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
+- **Player:** god mode, heal, armor (with a vest if you have none on), clean up (you and your clothes), health regen, stamina, focus, no ragdoll, everyone ignores you, never wanted, clear wanted (the stars and what the police keep on you), your wanted level up and down from none to six stars, and a lock that keeps it, noclip (Page Up, or R1 / RB + a button you pick on the pad), a full wallet, money for BuckMe
 - **Rewind** (under Player > Movement): hold a button of your choice and you, or the vehicle you drive, go back along the way you came, up to
   30 seconds; let go and carry on from there, as fast as you were. Only you and the vehicle go back, not the traffic or the police. Off in
   missions and races
@@ -27,7 +27,7 @@ scratch. It has only been tried on jaxe so far.
 - **Wardrobe:** every piece of clothing in the game by kind or by name, accessories, hairstyles, makeup and tattoos, put on at once, and outfits
   you save (`Octane\outfits.txt`). Jason and Lucia each have their own. The game dresses you its way again after a load and for some missions; Keep My
   Clothes On puts yours back
-- **License Plate** (under Vehicle): your own text, up to 8 letters and digits, on the vehicle you're in or on every one you drive
+- **License Plate** (in the Mod Shop): your own text, up to 8 letters and digits, on the vehicle you're in or on every one you drive
 - **My Garage:** save the vehicle you're in with every part on it and your own plate, name it, and spawn it again any time (`Octane\garage.txt`)
 - **Vehicle:** a spawner with over 300 vehicles, repair, wash, flip upright, unbreakable, infinite fuel, infinite boost (nitrous, and that of electric cars), never fall off bikes, auto repair, no key needed, brake power (1.25x to 5x, or instant). Search finds a vehicle by name, and right marks it as a favorite.
 - **Street Races:** record a route by driving it, then race the clock: checkpoints, circuits with laps, best times per vehicle

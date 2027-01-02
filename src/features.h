@@ -105,6 +105,7 @@ menu::Page* page();  // the vehicles you saved
 
 namespace wardrobe {
 bool ready();        // this game build's clothes are known
+bool wearVest();     // body armor, if you have none on. False: it isn't on, and you were told why. Only in a later:: job
 void start();        // before config::load
 menu::Page* page();
 void tick();

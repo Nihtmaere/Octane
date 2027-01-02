@@ -609,6 +609,17 @@ void putBack() {
 
 bool ready() { return look::ready(); }
 
+bool wearVest() {
+    static constexpr uint32_t kBlack[2] = {0xAA9DECEF, 0x63EEBFA8};  // the plain one: {women's, men's}
+    const auto armored = [] {
+        const std::vector<look::Worn> on = look::on(game::me());
+        return covered(on, "armortorso ") || wears(on, kBlack[0]) || wears(on, kBlack[1]);
+    };
+    if (armored()) return true;
+    putOn(kBlack[asJason()]);
+    return armored();
+}
+
 void start() { config::bind("wardrobe.keep", &g_keep); }
 
 menu::Page* page() {

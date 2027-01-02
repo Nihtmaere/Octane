@@ -37,6 +37,35 @@ void heal() {
     say("Healed");
 }
 
+// Armor is the second of the vitals the game keeps for a person, after health. It has room only while you wear a body armor vest, so
+// without one you get one first. Found by SixEyedVixen and Kerosene, the armor profile by worldsmithh; see CREDITS.md.
+constexpr int kArmor = 1;
+float armorRoom(const Ped& me) { return PED::VI_GET_PED_VITAL_MAX(me, kArmor); }
+
+void armorUp() {
+    const Ped me = game::me();
+    if (PED::IS_PED_DEAD_OR_DYING(me, TRUE)) return;
+    const bool had = armorRoom(me) > 0;
+    if (!had) {
+        if (!wardrobe::wearVest()) return note("armor: no vest, so none");
+        PED::_0x3A50383585BB93AA(me, int(joaat("standard_player_armour")));
+        for (const double until = seconds() + 8; armorRoom(me) <= 0 && seconds() < until;) {
+            WAIT(0);
+            if (!(game::me() == me)) return;  // someone else by now
+        }
+    }
+    const float room = armorRoom(me), before = PED::VI_GET_PED_VITAL(me, kArmor);
+    if (room <= 0) {
+        note("armor: the vest is on, but the game gives no armor for it");
+        return say("The vest gave no armor: try again");
+    }
+    PED::VI_SET_PED_VITAL(me, room, kArmor);
+    WAIT(0);
+    const float now = PED::VI_GET_PED_VITAL(me, kArmor);
+    note(format("armor: %s, %.0f -> %.0f of %.0f", had ? "filled" : "a vest put on", before, now, room));
+    say(format("Armor: %.0f of %.0f", now, room));
+}
+
 // Only what is on you now. Sweat is left alone: the game's call for it holds it at one level instead of wiping it off.
 void cleanUp() {
     const Ped me = game::me();
@@ -289,10 +318,18 @@ menu::Page* page() {
     s_movement.news = {"rewind"};
     s_page.title = "Player";
     s_wanted.news = {"stars", "stars_lock"};
-    s_page.news = {"focus", "regen", "training", "clean", "stars", "stars_lock", "skills_lock", "rewind"};
+    s_page.news = {"focus", "regen", "training", "clean", "stars", "stars_lock", "skills_lock", "rewind", "body_armor"};
     s_page.fill = [](menu::Page& p) {
         p.toggle("God Mode", &g_god.on, "Nothing hurts you.");
         p.button("Heal", "Full health.", heal);
+        menu::Row& armor = p.button("Armor", "Fills your armor. It needs a body armor vest: if you have none on, you get one. "
+                                    "To take it off, go to Wardrobe, Body Armor.", [] { later::run(armorUp); });
+        armor.value = [] {
+            const Ped me = game::me();
+            const float room = armorRoom(me);
+            return room > 0 ? format("%.0f / %.0f", PED::VI_GET_PED_VITAL(me, kArmor), room) : std::string("None");
+        };
+        armor.fresh = "body_armor";
         p.button("Clean Up", "Takes the blood, dirt and water off you and your clothes.", cleanUp).fresh = "clean";
         p.toggle("Health Regen", &g_regen.on, "Your health comes back by itself, two seconds after you were last hurt: empty to full in about six seconds.").fresh = "regen";
         p.toggle("Infinite Focus", &g_focus.on, "The meter for slow motion while you aim stays full.").fresh = "focus";

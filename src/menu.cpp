@@ -314,7 +314,9 @@ void draw() {
         }
         if (row.value) {
             const std::string v = row.value();
-            drawText((here && row.turn && !row.star ? "< " + v + " >" : v).c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
+            const std::string shownValue = here && row.turn && !row.star ? "< " + v + " >" : v;
+            drawText(shownValue.c_str(), right, y + 0.0065f, kText, here ? kWhite : kDim, 2);
+            if (isFresh(row.fresh)) dot(right - hud::width(shownValue.c_str(), kText) - 0.006f, y);
         } else if (isFresh(row.fresh)) {
             dot(right, y);
         }

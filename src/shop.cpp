@@ -820,17 +820,19 @@ void tick(double now) {
 menu::Page* page() {
     static menu::Page s_page;
     s_page.title = "Mod Shop";
-    s_page.news = {"palette", "neon", "armor"};
+    s_page.news = {"palette", "neon", "armor", "plate"};
     g_sections[kArmor].news = {"armor"};
     g_sections[kPaintWork].news = {"palette"};
     g_sections[kLights].news = {"neon"};
     s_page.fill = [](menu::Page& p) {
-        if (onFoot(p)) return;
+        const auto plates = [&p] { p.open("License Plate", plate::page(), "Your own text on the plates.").fresh = "plate"; };
+        if (onFoot(p)) return plates();  // you can write it anywhere
         for (int s = 0; s < kSections; ++s) {
             g_sections[s].title = kTitles[s];
             g_sections[s].fill = [s](menu::Page& q) { fillSection(q, Section(s)); };
             p.open(kTitles[s], &g_sections[s], "");
         }
+        plates();
         p.heading("Whole vehicle");
         p.button("Remove Tracker", "Takes off the tracker it came with.", tracker);
         p.button("Back to Stock", "Undoes everything you changed here.", stock);

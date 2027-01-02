@@ -29,7 +29,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved);
 
 // ---- what you wear: a T-shirt, pants, shoes and hair ---------------------------------------------------------------------------------
 namespace body {
-constexpr uint32_t kHair = 0x900, kTee = 0x101, kPants = 0x201, kShoes = 0x301;
+constexpr uint32_t kVest = 0x63EEBFA8, kHair = 0x900, kTee = 0x101, kPants = 0x201, kShoes = 0x301;
 std::vector<look::Worn> g_on = {{kHair, joaat("hair"), 0}, {kTee, joaat("tshirts"), 7}, {kPants, joaat("pants"), 0}, {kShoes, joaat("shoes"), 0}};
 std::map<uint32_t, double> g_loading;
 bool g_lucia = false;  // who you play
@@ -41,6 +41,7 @@ uint32_t place(uint32_t item) {
         case kPants: case 0x202: case 0x820C4204: return joaat("pants");
         case kShoes: return joaat("shoes");
         case 0x401: case 0x402: return joaat("hats");
+        case kVest: case 0xAA9DECEF: return joaat("armortorso");
         case kHair: case 0x901: return joaat("hair");
         default: return joaat("tshirts");
     }
@@ -271,6 +272,9 @@ float g_tank = 25, g_leastFuel = 0, g_focus = 4;  // a tank of 50, and a Focus m
 bool g_hasFocus = true;
 Entity g_fuelOf;
 int g_myHealth = 200, g_myMost = 200;
+float g_armor = 0;
+bool g_vestWorks = true;
+float armorRoom() { return g_vestWorks && (body::wears(body::kVest) || body::wears(0xAA9DECEF)) ? 150.f : 0.f; }  // only with a vest on
 bool g_down = false;
 float g_bottle = 0, g_nitrous = 0;  // its size, and what is left
 float g_charge[3] = {0, 0, 0};       // an electric car's boost: what is left, its size, in use
@@ -342,6 +346,9 @@ void stubs() {
     n[0x6B5AE56CDDA2D72Aull] = [](const Cells& a, uint64_t*) { g_fuelOf = arg<Entity>(a, 0); g_leastFuel = arg<float>(a, 2); g_tank = std::max(g_tank, g_leastFuel * 50); };
     n[0x9D3825FF88C2ACF0ull] = [](const Cells& a, uint64_t*) { *reinterpret_cast<float*>(a[2]) = 50; *reinterpret_cast<float*>(a[3]) = g_tank; };
     n[0x158C3F087DC97878ull] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myHealth); };
+    n[0x9B2B5774602469A3ull] = [](const Cells& a, uint64_t* r) { give(r, int(a[2]) == 1 ? armorRoom() : 0.f); };
+    n[0x8A0D044446E8FB87ull] = [](const Cells& a, uint64_t* r) { give(r, int(a[2]) == 1 ? std::min(g_armor, armorRoom()) : 0.f); };
+    n[0xC3357AF4A6E5DEC9ull] = [](const Cells& a, uint64_t*) { if (int(a[3]) == 1) g_armor = std::min(arg<float>(a, 2), armorRoom()); };
     n[0x92E8F3C3EA28A89Full] = [](const Cells&, uint64_t* r) { r[0] = uint64_t(g_myMost); };
     n[0x5A5BA7E8701DD98Aull] = [](const Cells&, uint64_t*) { g_cleaned |= 1; };
     n[0x597BAD5A9A7A26AAull] = [](const Cells&, uint64_t*) { g_cleaned |= 2; };
@@ -1036,7 +1043,7 @@ int main(int argc, char** argv) {
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\clothes.txt")) << "# test\nC|T-Shirts & Tops\nS|Plain T-Shirt\n00000101|m|White\n"
         "00000102|m|Black\n00000103|m|Nowhere\nS|Slow T-Shirt\n00000104|m|\nS|Her Top\n00000105|f|\nC|Hoodies\nS|Warm Hoodie\n00000110|m|\n"
         "C|Dresses & Jumpsuits\nS|Long Dress\n00000120|a|\nC|Pants\nS|Jeans\n00000201|m|Blue\n00000202|m|Black\nC|Shoes\nS|Sneakers\n00000301|m|White\n"
-        "C|Hats & Caps\nS|Sun Cap\n00000401|m|Red\n00000402|m|Green\nC|Hairstyles\nS|Buzz Cut\n00000900|m|\nS|Long Waves\n00000901|a|\nC|Nobody Knows\nS|Thing\n00000999|m|\n";
+        "C|Hats & Caps\nS|Sun Cap\n00000401|m|Red\n00000402|m|Green\nC|Hairstyles\nS|Buzz Cut\n00000900|m|\nS|Long Waves\n00000901|a|\nC|Body Armor\nS|Body Armor\n63EEBFA8|m|Black\nAA9DECEF|f|Black\nC|Nobody Knows\nS|Thing\n00000999|m|\n";
     DeleteFileW((hook::folder() + L"Octane\\outfits.txt").c_str());
     std::ofstream(std::filesystem::path(hook::folder() + L"Octane\\parts.txt")) << "# test\nP|C|Vented Hood\nP|33|Twin Stripe\nM|vstr|C,33,34,91\nM|banshee|35\n";
     const std::filesystem::path races = hook::folder() + L"Octane\\races.txt", oldRaces = hook::folder() + L"Kerosene\\races.txt";
@@ -1136,12 +1143,12 @@ int main(int argc, char** argv) {
 
     pick("Player");
     check(drawn("God Mode") && drawn("HOME  >  PLAYER") && drawn("Wanted Level"), "Enter opens Player");
-    check(dots() == 6, "a dot on each new feature");
+    check(dots() == 7, "a dot on each new feature");
     if (pictures) picture("dots");
     check(pictured("key_sides") && drawn("Back"), "and the footer follows: Change and Back");
     tap(VK_GAMEPAD_DPAD_DOWN);
     check(pictured("a") && pictured("b") && !pictured("key_enter"), "an Xbox pad's buttons once you use one");
-    tap(VK_GAMEPAD_DPAD_DOWN);
+    tap(VK_GAMEPAD_DPAD_DOWN); tap(VK_GAMEPAD_DPAD_DOWN);
     check(here() == "Clean Up" && dots() == 6, "also while you are on it");
     tap(VK_GAMEPAD_DPAD_UP);
     check(dots() == 5, "not after that: only the ones not seen yet");
@@ -1185,6 +1192,33 @@ int main(int argc, char** argv) {
     g_down = false; g_myHealth = 200;
     tap(VK_RETURN); g_myHealth = 100; frames(300);
     check(g_myHealth == 100, "switched off, health is the game's own");
+    {  // Armor
+        const std::vector<look::Worn> mine = body::g_on;
+        on("Armor");
+        check(drawn("None"), "Armor: none without a vest");
+        if (pictures) picture("armor_player");
+        tap(VK_RETURN); frames(120);
+        check(body::wears(body::kVest) && g_armor == 150 && said("Armor: 150 of 150") && drawn("150 / 150"), "it puts a vest on and fills it");
+        check(body::g_on.size() == mine.size() + 1 && body::wears(body::kTee), "over the clothes you have on");
+        g_armor = 40; frames(2);
+        check(drawn("40 / 150"), "what is left after a hit");
+        tap(VK_RETURN); frames(10);
+        check(g_armor == 150 && body::g_on.size() == mine.size() + 1, "pressed again: full, with the same vest");
+        body::g_on = mine; g_armor = 0;
+        body::g_stuck = body::kVest;
+        size_t from = g_said.size();
+        tap(VK_RETURN); frames(600);
+        check(saidAfter(from, "Body Armor doesn't go on right now") && g_armor == 0 && drawn("None"), "a vest that doesn't go on: it says so");
+        body::g_stuck = 0; g_vestWorks = false;
+        from = g_said.size();
+        tap(VK_RETURN); frames(700);
+        check(saidAfter(from, "The vest gave no armor: try again"), "nor is armor claimed that the game doesn't give");
+        g_vestWorks = true;
+        body::g_on = mine;
+        g_down = true; tap(VK_RETURN); frames(120);
+        check(body::g_on.size() == mine.size(), "not while you are down");
+        g_down = false; frames(20);
+    }
     on("God Mode");
     if (pictures) { on("Infinite Focus"); frames(1); picture("help_focus"); on("God Mode"); }
     if (pictures) picture("player");
@@ -1806,6 +1840,14 @@ int main(int argc, char** argv) {
     (void)dressed;
     tap(VK_BACK);
 
+    {  // Armor, as Lucia
+        const std::vector<look::Worn> mine = body::g_on;
+        body::g_lucia = true; frames(20);
+        pick("Player"); pick("Armor"); frames(120);
+        check(wears(0xAA9DECEF) && !wears(body::kVest) && g_armor == 150, "Lucia gets a vest of her own");
+        tap(VK_BACK);
+        body::g_lucia = false; body::g_on = mine; g_armor = 0; frames(20);
+    }
     {  // License Plate
         const bool wasIn = g_inCar;
         const auto write = [](const char* text) {
@@ -1814,7 +1856,11 @@ int main(int argc, char** argv) {
             tap(VK_RETURN);
         };
         g_inCar = false;
-        pick("Vehicle"); pick("License Plate");
+        pick("Vehicle");
+        check(!drawn("License Plate"), "License Plate isn't under Vehicle any more");
+        tap(VK_BACK); pick("Mod Shop");
+        check(drawn("Get in a vehicle first") && drawn("License Plate"), "it is in the Mod Shop, on foot too");
+        pick("License Plate");
         check(drawn("Plate Text") && drawn("None"), "License Plate: no text to begin with");
         pick("Put It On");
         check(said("Write your Plate Text first"), "nothing to put on yet");
@@ -1854,7 +1900,10 @@ int main(int argc, char** argv) {
         check(plateOf(g_ride) == "12AB345 ", "switched off: no more of them");
         g_ride = ride;
         pick("Put It On");
-        tap(VK_BACK); tap(VK_BACK);
+        tap(VK_BACK);
+        check(drawn("Stickers & Plates") && drawn("License Plate") && drawn("Back to Stock"), "and among its pages in a vehicle");
+        if (pictures) picture("shop_plate");
+        tap(VK_BACK);
         g_inCar = wasIn; frames(2);
     }
 
@@ -2788,7 +2837,7 @@ int main(int argc, char** argv) {
         const std::string now = settings();
         check(said("Every option is back to its default") && now.find("story.lock_jason=0") != std::string::npos &&
               now.find("story.lock_relationship=0") != std::string::npos && now.find("menu.key=123") != std::string::npos &&
-              now.find("menu.seen=search,clean,regen,") != std::string::npos, "then every option is back, but what you've seen stays");
+              now.find("menu.seen=search,body_armor,clean,regen,") != std::string::npos, "then every option is back, but what you've seen stays");
     }
 
     check(g_hidden >= 3 && g_stale == 0, "nothing old is left in ViceHook's window to flash up later");

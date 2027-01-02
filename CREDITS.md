@@ -29,6 +29,8 @@ Octane is by isolyrc. It is built on tools made for building on, and on facts ot
 - **Gamen0ut**, pull request 58 to Kerosene: how the game gives the sixth star, for Stars and Lock Wanted Level.
 - **Syarx**, pull request 85 to Kerosene (after worldsmith by worldsmithh): which calls make the police forget you, for Clear Wanted
   Level. None of the code is used.
+- **SixEyedVixen**, pull request 68 to Kerosene, and **Kerosene**'s notes from trying it in game: that armor is the second of a person's
+  vitals and needs a vest, for Player > Armor. **worldsmithh**: the call that sets the game's armor profile. None of the code is used.
 - **D-E-N-U**, pull request 262 to Kerosene (asked for by **jonaaa20**, its issue 240): which parts are the game's vehicle armor, how much each
   one stops, and that the fuel tank needs a switch of its own, for the Mod Shop's Armor page. None of the code is used.
 - **VISE** by letilav0 (MIT) and **OpenRage** by reditec: the native that makes a single tire bulletproof, and its name.
