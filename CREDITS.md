@@ -42,6 +42,7 @@ Octane is by isolyrc. It is built on tools made for building on, and on facts ot
 - **VISE** by letilav0 (MIT): the native that keeps a vehicle's tank above a level, the natives that fill its nitrous and tell whether it has any, and where the game keeps a vehicle's powertrain.
 - **VISE** by letilav0 (MIT): the game's routines that read, write and show the text of a license plate, and where a vehicle keeps its copy.
 - **VISE** by letilav0 (MIT): where the game keeps whether a mission is running, and that turning a vehicle stops it, for Rewind.
+- **ViceGarage** (MIT): the routine in which the game makes its room for registered cars, and the name of the number it uses, for Octane's starter.
 - **Kerosene** (MIT), its catalog of weapon parts, found with **ReSerendipity** (issue 223) and **Maxello1** (issue 122): which parts each gun
   takes and which of them need another, in `src/attach_data.h`. **VISE** by letilav0 (MIT): the natives that put parts on the weapon in
   hand, take them off and tell whether the gun is silenced.

@@ -3,8 +3,11 @@
 // in the mods folder itself.
 //   mods\Octane.dll, mods\Octane\ViceHook.dll, mods\Octane\Octane.asi
 // What it did is in mods\Octane\start.log.
+//
+// With ViceGarage in that folder it also makes the game's room for more than 40 registered cars, see moreCars().
 #include <windows.h>
 
+#include <cstring>
 #include <string>
 
 namespace {
@@ -23,12 +26,46 @@ void note(const std::string& text) {
 
 bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-bool load(const wchar_t* file, const char* name) {
+HMODULE load(const wchar_t* file, const char* name) {
     // With the folder's full path, and the DLL's own folder searched first for what it needs.
     const HMODULE dll = LoadLibraryExW((g_mods + file).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     const DWORD error = dll ? 0 : GetLastError();
     note(dll ? std::string(name) + " started" : std::string(name) + " did not start (Windows error " + std::to_string(error) + ")");
-    return dll != nullptr;
+    return dll;
+}
+
+// The game has room for 40 registered cars. It makes that room once, a few seconds after it starts, and with more cars than room the rest are
+// gone with the next save. ViceGarage raises it to 400, but ViceHook starts it only about half a second before the game needs it: on a fast start
+// that can be too late. So the game's routine gets its 400 here, as soon as ViceHook has found the game: the call that looks the number up
+// becomes "mov eax, 400". ViceGarage's own hook sits at the routine's start and works as before. Without ViceGarage nothing is changed.
+// The routine, and the name of the number, were found by ViceGarage (MIT).
+void moreCars(HMODULE hook) {
+    constexpr uint32_t kBuild = 1794606036;  // 1.0.2.1
+    constexpr uintptr_t kRoutine = 0x5D19040, kLookUp = 0x50CEF40, kRoom = 0x7ED5610;
+    const auto base = reinterpret_cast<void* (*)()>(reinterpret_cast<void*>(GetProcAddress(hook, "getGameBase")));
+    const auto build = reinterpret_cast<uint32_t (*)()>(reinterpret_cast<void*>(GetProcAddress(hook, "getGameVersion")));
+    if (!base || !build) return;
+    // ViceHook tells the build last: until then (some 50 ms) it is 0, and the address may not be the final one yet.
+    for (const ULONGLONG end = GetTickCount64() + 120000; !(build() && base()) && GetTickCount64() < end;) Sleep(1);
+    auto* const game = static_cast<uint8_t*>(base());
+    if (!game || !build()) return note("cars: the game wasn't found, its room for cars is left to ViceGarage");
+    if (build() != kBuild) return note("cars: another game build, its room for cars is left to ViceGarage");
+    uint8_t* const call = game + kRoutine + 0x20;  // 8 bytes from an address that divides by 8: written in one go
+    const uint8_t name[] = {0x41, 0xB8, 0x2C, 0xFB, 0xCA, 0xC5};  // mov r8d, the number's name
+    const int32_t away = int32_t(int64_t(kLookUp) - int64_t(kRoutine + 0x25));
+    if (std::memcmp(call - 0x13, name, sizeof(name)) || call[0] != 0xE8 || std::memcmp(call + 1, &away, 4))
+        return note("cars: the game's routine is not what was expected, its room for cars is left to ViceGarage");
+    LONG64 now;
+    std::memcpy(&now, call, 8);
+    const LONG64 ours = (now & ~0xFFFFFFFFFFLL) | 0x00000190B8LL;  // mov eax, 400
+    DWORD was = 0;
+    if (!VirtualProtect(call, 8, PAGE_EXECUTE_READWRITE, &was)) return note("cars: the game's routine can't be changed, its room for cars is left to ViceGarage");
+    InterlockedExchange64(reinterpret_cast<volatile LONG64*>(call), ours);
+    VirtualProtect(call, 8, was, &was);
+    FlushInstructionCache(GetCurrentProcess(), call, 8);
+    void* room = nullptr;
+    std::memcpy(&room, game + kRoom, sizeof(room));
+    note(room ? "cars: too late, the game had made its room already: close it without saving if cars are missing" : "cars: the game will make room for 400");
 }
 
 // Another mod brought a ViceHook of its own. Two in one game would both change the same functions, so Octane joins that one.
@@ -62,7 +99,8 @@ DWORD WINAPI start(void*) {
     } else if (!exists(g_mods + L"Octane\\ViceHook.dll")) {
         note("ViceHook.dll is missing from this folder: copy the whole Octane folder again");
     } else {
-        load(L"Octane\\ViceHook.dll", "ViceHook");  // it starts every .asi beside it
+        const HMODULE hook = load(L"Octane\\ViceHook.dll", "ViceHook");  // it starts every .asi beside it
+        if (hook && exists(g_mods + L"Octane\\ViceGarage.asi")) moreCars(hook);
     }
     return 0;
 }
